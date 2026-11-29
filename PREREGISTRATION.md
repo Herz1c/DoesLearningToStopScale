@@ -480,3 +480,36 @@ started and about 20 h before it ended. No output of the run existed or had been
 section does not judge this run.
 
 The Qwen3-0.6B replication has not reported yet.
+
+### Amendment 1 to the two candidates (2026-11-29, before any run on the test bed)
+
+Written while implementing the candidates (`stopping/online_common.py`, `stopping/train_laser.py`,
+`stopping/train_online_dpo.py`, `chains/online_4b.sh`) and after a plumbing test on Qwen3-0.6B with stand-in
+questions. The stand-in is not one of the evaluation sets, and its numbers were not used to choose anything. No
+number registered above changes. The points below settle questions the text left open.
+
+- **Base data.** The selection set is compared with the base model's two calibration rollouts of the same
+  questions. The validation questions are compared with the base rollouts of the 4B replication, which are not
+  generated again.
+- **Readable (A).** An answer that reached its end is unreadable when its thinking never closed, or when the part
+  after the thinking lacks what the grader reads: a `\boxed{}` in mathematics, a code block in code, a
+  "Final answer" line in multiple choice. A capped answer is wrong (−0.5), never unreadable. Length for the bonus
+  = all generated tokens.
+- **Targets (A).** "The answers of the last 10 training steps" means the answers of the step just finished and of
+  the 9 before it. A bucket with no answers in that window keeps its target.
+- **When the brake applies (B).** The brake measured on the answers of a round applies to the pairs built from
+  those same answers, that is, to the next update. Those answers come from the model that update will change.
+  Round 1 (base model answers) is measured in the same way.
+- **Shorten pair (B).** Chosen = the shortest right clean answer among those that think at least 0.4 × b. If no
+  answer meets that, or the chosen one is also the longest, no shorten pair is built.
+- **Warm-up (B).** The 2 warm-up steps are at the start of the run, not of every round. The optimizer is kept
+  across rounds.
+- **Held-out lengths.** This stage runs for every candidate that passes, not only the winner. In candidate A, when
+  the training questions below 8,000 tokens run out before step 50, the order starts again, reshuffled; in B the
+  8 rounds are smaller.
+- **Machine.** The generation engine and the trained model share one card (0.45 of its memory for the engine).
+  With two cards, each candidate gets its own card.
+- **Known weakness, not changed.** p0 comes from two base rollouts per question. A domain of 10–30 questions in one
+  round therefore measures its accuracy change with a standard error of several points. So the −3.0 pp brake
+  (and the long brake) will sometimes hold a domain by chance, in every domain, not only the two small ones named
+  above. That is accepted as registered; it makes candidate B more cautious, not less.
