@@ -431,3 +431,52 @@ Given a test bed:
 - B passes 35%;
 - at least one passes 50%;
 - a candidate that passes also passes the held-out lengths 50%.
+
+---
+
+## Outcome of the replication on Qwen3-4B (2026-11-29)
+
+The run took place on 2026-11-26 from 11:05 to 2026-11-27 at 08:46 (CET), on one card. It had no error and no
+restart. It started after the replication section above was public.
+
+Every code reply was graded again on a second machine, and every verdict matched. The validation used 300
+questions × 4 rollouts with a cap of 32,768 tokens. No question had a base mean thinking above 32k, so the > 32k
+bucket is empty and is not reported.
+
+| | trace | decision |
+| --- | ---: | ---: |
+| Overall accuracy change | −3.17 pp [−5.33, −1.00] | −17.08 pp [−19.67, −14.42] |
+| Overall saving of thinking tokens | 42.6% [38.7, 46.2] | 47.5% [44.0, 50.8] |
+| Bucket < 2k (174 questions) | −2.01 pp | −6.32 pp |
+| Bucket 2–8k (52) | −8.65 pp | −40.38 pp |
+| Bucket 8–32k (74) | −2.03 pp | −26.01 pp |
+
+**Reading, as registered:**
+
+- **Enough long reasoning:** yes. 74 validation questions have a base mean thinking of 8,000 tokens or more; at
+  least 20 were needed.
+- **Failure reproduced:** the trace objective does not pass the rule, and the 2–8k bucket is below −3.0 pp. Qwen3-4B
+  with these pools is therefore the test bed.
+- The decision objective fails as well (all buckets). It has no part in the verdict.
+
+**What differs from 27B.** This was found after the fact, so it is not evidence for any rule.
+
+- The 27B adapter thought for about the same short length on mathematics, whatever the question needed. The 4B
+  adapter cuts its mathematical thinking to about half at every length instead. The median ratio to the base is
+  0.50 on questions where the base needs 2–8k tokens and 0.49 where it needs 8–32k. Accuracy falls from 96.9% to
+  90.6% and from 78.7% to 67.6% in those groups.
+- Code is hardly shortened (ratio 0.94 where the base needs 8–32k) and holds its accuracy. That is why the 8–32k
+  bucket loses only 2 pp overall.
+- The loss is in mathematics, from 2,000 tokens up.
+- As on 27B, the adapter saves more than the calibration says is attainable: 42.6% against 33.8% of thinking that
+  lies after the settled point.
+
+So 4B reproduces "fails the rule on longer questions, mainly in mathematics", not literally "learns one length per
+kind of task". The two candidates registered above are kept unchanged. The mathematics results will show most
+about them.
+
+**Timing of the candidates' section.** It was pushed on 2026-11-26 at 12:32, about 1.5 h after this run had
+started and about 20 h before it ended. No output of the run existed or had been seen at that time, and that
+section does not judge this run.
+
+The Qwen3-0.6B replication has not reported yet.
