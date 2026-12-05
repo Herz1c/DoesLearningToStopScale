@@ -22,7 +22,9 @@
 # Safe to stop and start again with the same command: finished parts are skipped, training continues from its
 # last step or round.
 # Optional environment: GPUS="0"; JUDGE_WORKERS=2; BASE_MODEL with TAG; VENV=none; NO_LOCK=1; SANDBOX=user;
-# VLLM_MEMORY (share of the card for the engine while training, default 0.45). For a plumbing test only:
+# VLLM_MEMORY (share of the card for the engine while training; default by card size: 0.70 from 130 GiB, as one
+# H200, 0.55 from 90 GiB, else 0.45 - the trainer needs ~31 GiB at 34k tokens, measured 0.52 GiB per 1k tokens);
+# MAX_SEQS (answers generated at once, default 256). For a plumbing test only:
 # MAX_TOKENS, CAL, CAL_DATA, VAL_DATA, VAL_BASE, LASER_ARGS, DPO_ARGS, SEL_LASER, SEL_DPO, SAMPLES, HELD_BELOW.
 # At the end (or at a stop) it packs results_4b_online.tar.gz - send that back.
 cd "$(dirname "$0")/.." || exit 1
@@ -36,7 +38,7 @@ CAL=${CAL:-runs/${TAG}_long_cal}
 CAL_DATA=${CAL_DATA:-data/long_cal_all.jsonl}
 VAL_DATA=${VAL_DATA:-data/long_val_all.jsonl}
 VAL_BASE=${VAL_BASE:-runs/${TAG}_long/val/base}
-VLLM_MEMORY=${VLLM_MEMORY:-0.45}
+MAX_SEQS=${MAX_SEQS:-256}
 SAMPLES=${SAMPLES:-4}
 HELD_BELOW=${HELD_BELOW:-8000}
 SEL_LASER=${SEL_LASER:-"step20 step30 step40 step50"}
@@ -48,6 +50,12 @@ LOG=online_${TAG}
 set -- ${GPUS:-0}
 GA=$1 GB=${2:-$1}
 [ "$GA" != "$GB" ] && N=2 || N=1
+if [ -z "$VLLM_MEMORY" ]; then
+    card=$(nvidia-smi -i $GA --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -1 | tr -d ' ')
+    VLLM_MEMORY=0.45
+    [ "${card:-0}" -ge 92000 ] && VLLM_MEMORY=0.55
+    [ "${card:-0}" -ge 133000 ] && VLLM_MEMORY=0.70
+fi
 mkdir -p $R $C
 stamp() { echo "[$(date '+%m-%d %H:%M:%S')] $*"; }
 source chains/gpu_wait.sh
@@ -83,7 +91,7 @@ stop() { finish "STOPPED at: $1 (fix or report it, then start the same command a
 rollouts() {
     mkdir -p $1
     step "rollouts $1" $1/.done $1.log marked $1/.done python stopping/long_rollouts.py --data $2 --out $1 \
-        --samples $SAMPLES --max-tokens $MAX_TOKENS --wave 2000 --judge-later --adapter $3 || return 1
+        --samples $SAMPLES --max-tokens $MAX_TOKENS --wave 2000 --max-seqs $MAX_SEQS --judge-later --adapter $3 || return 1
     step "programs of $1 judged" $1/.judged $1/judge.log marked $1/.judged python stopping/readouts.py $1 --regrade
 }
 
@@ -91,7 +99,7 @@ rollouts() {
 candidate() {
     local name=$1 script=$2 points=$3 out=$4 suffix=$5; shift 5
     step "training $name$suffix" $out/training_args.json $R/train_$name$suffix.log \
-        python stopping/$script --split $R --out $out --max-tokens $MAX_TOKENS --vllm-memory $VLLM_MEMORY "$@" || return 1
+        python stopping/$script --split $R --out $out --max-tokens $MAX_TOKENS --vllm-memory $VLLM_MEMORY         --max-seqs $MAX_SEQS "$@" || return 1
     local list="" p
     for p in $points; do
         rollouts $R/sel/$name$suffix/$p $R/selection.jsonl $out/$p || return 1
@@ -127,7 +135,7 @@ lanes() {   # lanes <A> <B>: side by side on two cards, one after the other on o
 }
 
 one_chain $R/.online.lock
-stamp "online candidates on $BASE_MODEL: cards $GA $GB, cap $MAX_TOKENS tokens, engine share $VLLM_MEMORY"
+stamp "online candidates on $BASE_MODEL: cards $GA $GB, cap $MAX_TOKENS tokens, engine share $VLLM_MEMORY, $MAX_SEQS at once"
 nvidia-smi --query-gpu=index,name,memory.total,memory.used --format=csv,noheader
 echo "code at commit $(git rev-parse --short HEAD 2>/dev/null)"
 ls $CAL/rollouts*.jsonl > /dev/null 2>&1 || stop "$CAL/rollouts*.jsonl are missing (the replication's calibration folder)"

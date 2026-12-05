@@ -513,3 +513,13 @@ number registered above changes. The points below settle questions the text left
   round therefore measures its accuracy change with a standard error of several points. So the −3.0 pp brake
   (and the long brake) will sometimes hold a domain by chance, in every domain, not only the two small ones named
   above. That is accepted as registered; it makes candidate B more cautious, not less.
+
+### Amendment 2: machine settings for one H200 (2026-12-05, before any run on the test bed)
+
+The run will use one H200 (141 GiB), so the two candidates run one after the other. Amendment 1 gave the engine
+0.45 of the card. On a card this size that leaves most of the memory unused: one training sequence of 34,000
+tokens needs about 31 GiB (measured on Qwen3-4B at 1k–8k tokens, 0.52 GiB per 1,000 tokens, extrapolated).
+The engine therefore gets 0.70 of a card with at least 130 GiB (0.55 from 90 GiB, 0.45 below), and up to 256
+answers are generated at once instead of 128. These settings change only how fast the answers come. They do not
+change which questions, how many answers, the sampling, the rewards, the pairs, the updates or the rule. The
+training logs now record the trainer's peak memory.

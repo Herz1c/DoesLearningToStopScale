@@ -178,6 +178,7 @@ def main():
         entry["active"], entry["mean_reward"] = len(active), round(sum(reward) / len(reward), 3)
         entry["minutes_generate"] = round((generated - started) / 60, 1)
         entry["minutes"] = round((time.monotonic() - started) / 60, 1)
+        entry["peak_gib"] = round(torch.cuda.max_memory_allocated() / 2**30, 1)    # the trainer's share of the card
         history.append(entry)
         log.write(json.dumps(entry) + "\n")
         log.flush()

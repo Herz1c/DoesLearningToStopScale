@@ -226,7 +226,8 @@ def main():
         summary = {"round": number, "pairs": len(pairs), "steps": state["step"],
                    "loss": round(sum(losses) / max(1, len(losses)), 4),
                    "margin": round(sum(margins) / max(1, len(margins)), 4),
-                   "minutes": round((time.monotonic() - started) / 60, 1)}
+                   "minutes": round((time.monotonic() - started) / 60, 1),
+                   "peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 1)}
         with (arguments.out / "log.jsonl").open("a") as log:
             log.write(json.dumps(summary | {"brake": held_table, "long": long}) + "\n")
         print(json.dumps(summary), flush=True)
