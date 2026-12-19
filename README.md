@@ -34,6 +34,10 @@ reasoning and judged by a rule fixed before its run, **also failed** at its pilo
 the longest questions), and the work stopped there as the rule said. Both are reported in full
 [below](#where-it-breaks-long-reasoning).
 
+**December 2026 follow-up** · [Qwen3-4B long-reasoning experiments 01–09](experiments/long_reasoning/results/stop_v3/README.md).
+None of the methods saved 10% of generated tokens while meeting all accuracy requirements.
+The most accurate checkpoint answered 626 of 800 development samples correctly, up from 605, at nearly unchanged cost.
+
 Four sizes, one training run each, are not enough to claim a trend with size, and the 27B model belongs to a
 newer generation. What they show is that the recipe keeps working on short tasks without re-tuning, and that
 this says little about long ones.
