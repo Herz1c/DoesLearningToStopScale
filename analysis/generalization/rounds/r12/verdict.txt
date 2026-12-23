@@ -1,0 +1,59 @@
+rounds ['r12'] {'v1_direct': 660, 'v1_direct+soft2': 660, 'distilled gate2_close/step50': 660} open replies {'v1_direct': 0, 'v1_direct+soft2': 0, 'distilled gate2_close/step50': 0}
+
+v1_direct against the base, slope 0.93
+  all              n=660 right  73.0 |  -2.9 [ -5.5,  -0.4] points, +25.4 [+22.3, +28.5] tokens saved
+  >=8k             n=167 right  52.1 |  -0.4 [ -6.7,  +6.1] points, +21.8 [+17.9, +25.5] tokens saved
+  <8k              n=493 right  80.1 |  -3.7 [ -6.5,  -0.9] points, +37.4 [+32.5, +42.1] tokens saved
+  not used before  n=109 right  36.7 |  +5.3 [ -2.7, +13.1] points, +32.2 [+23.0, +40.6] tokens saved
+  math             n=142 right  90.1 |  -1.1 [ -5.3,  +2.9] points, +42.1 [+37.2, +46.9] tokens saved
+  code             n=139 right  48.2 |  -0.7 [ -7.1,  +5.9] points, +15.7 [+11.7, +19.7] tokens saved
+  choice           n=142 right  70.4 |  -0.5 [ -5.3,  +4.2] points, +31.6 [+25.1, +37.6] tokens saved
+  constraint       n=121 right  67.8 | -12.2 [-20.5,  -4.3] points, +12.6 [ +0.8, +22.9] tokens saved
+  tool             n=116 right  90.5 |  -1.1 [ -5.1,  +2.6] points,  +9.9 [ -0.7, +19.6] tokens saved
+
+v1_direct+soft2 against the base, slope 0.91
+  all              n=660 right  71.2 |  -4.7 [ -7.0,  -2.5] points, +30.5 [+27.5, +33.3] tokens saved
+  >=8k             n=167 right  44.9 |  -7.6 [-13.1,  -2.1] points, +27.6 [+23.8, +31.1] tokens saved
+  <8k              n=493 right  80.1 |  -3.7 [ -6.5,  -0.9] points, +40.3 [+35.8, +44.5] tokens saved
+  not used before  n=109 right  36.7 |  +5.3 [ -2.7, +13.4] points, +33.0 [+24.8, +39.9] tokens saved
+  math             n=142 right  86.6 |  -4.6 [ -8.9,  -0.5] points, +45.1 [+40.4, +49.6] tokens saved
+  code             n=139 right  42.4 |  -6.5 [-11.9,  -1.0] points, +22.5 [+18.9, +26.0] tokens saved
+  choice           n=142 right  67.6 |  -3.3 [ -7.6,  +0.8] points, +34.2 [+27.5, +40.4] tokens saved
+  constraint       n=121 right  72.7 |  -7.2 [-15.5,  +0.5] points, +15.0 [ +5.3, +24.1] tokens saved
+  tool             n=116 right  89.7 |  -1.9 [ -6.0,  +1.6] points,  +6.4 [ -1.3, +13.4] tokens saved
+
+distilled gate2_close/step50 against the base, slope 0.92
+  all              n=660 right  77.4 |  +1.5 [ -0.6,  +3.6] points, +28.6 [+25.4, +31.9] tokens saved
+  >=8k             n=167 right  55.7 |  +3.2 [ -3.0,  +9.5] points, +24.0 [+19.5, +28.1] tokens saved
+  <8k              n=493 right  84.8 |  +1.0 [ -1.0,  +3.1] points, +43.8 [+39.8, +47.6] tokens saved
+  not used before  n=109 right  41.3 |  +9.9 [ +2.5, +17.1] points, +41.0 [+33.6, +47.3] tokens saved
+  math             n=142 right  90.1 |  -1.1 [ -5.6,  +3.4] points, +45.1 [+39.9, +50.0] tokens saved
+  code             n=139 right  54.7 |  +5.8 [ +0.3, +11.3] points, +18.5 [+14.4, +22.4] tokens saved
+  choice           n=142 right  71.1 |  +0.2 [ -3.0,  +3.3] points, +38.7 [+32.1, +44.8] tokens saved
+  constraint       n=121 right  81.0 |  +1.0 [ -5.4,  +7.5] points, +29.6 [+23.1, +35.6] tokens saved
+  tool             n=116 right  93.1 |  +1.5 [ -1.6,  +4.7] points,  -4.5 [-24.6, +11.2] tokens saved
+
+distilled gate2_close/step50 against v1_direct
+  all              n=660 |  +4.4 [ +1.7,  +7.1] points,  +3.3 [ -0.2,  +6.8] tokens saved
+  >=8k             n=167 |  +3.6 [ -2.0,  +9.5] points,  +2.2 [ -2.3,  +6.6] tokens saved
+  <8k              n=493 |  +4.7 [ +1.6,  +7.8] points,  +6.4 [ +2.3, +10.6] tokens saved
+  not used before  n=109 |  +4.6 [ -5.7, +14.9] points,  +8.7 [ -1.3, +18.5] tokens saved
+  math             n=142 |  +0.0 [ -4.7,  +4.9] points,  +3.0 [ -3.1,  +8.9] tokens saved
+  code             n=139 |  +6.5 [ +0.8, +12.4] points,  +2.8 [ -2.1,  +7.6] tokens saved
+  choice           n=142 |  +0.7 [ -4.3,  +5.7] points,  +7.2 [ -0.6, +15.0] tokens saved
+  constraint       n=121 | +13.2 [ +3.4, +23.6] points, +17.0 [ +6.6, +28.5] tokens saved
+  tool             n=116 |  +2.6 [ -0.9,  +6.6] points, -14.4 [-35.5,  +2.5] tokens saved
+
+distilled gate2_close/step50 against v1_direct+soft2
+  all              n=660 |  +6.2 [ +3.5,  +9.1] points,  -1.8 [ -5.0,  +1.4] tokens saved
+  >=8k             n=167 | +10.8 [ +4.5, +17.4] points,  -3.6 [ -7.7,  +0.4] tokens saved
+  <8k              n=493 |  +4.7 [ +1.7,  +7.8] points,  +3.5 [ -0.1,  +7.2] tokens saved
+  not used before  n=109 |  +4.6 [ -5.2, +14.5] points,  +8.0 [ +0.4, +15.3] tokens saved
+  math             n=142 |  +3.5 [ -1.4,  +8.6] points,  -0.0 [ -5.2,  +5.0] tokens saved
+  code             n=139 | +12.2 [ +5.9, +18.9] points,  -4.0 [ -8.6,  +0.4] tokens saved
+  choice           n=142 |  +3.5 [ -1.4,  +8.6] points,  +4.5 [ -2.1, +11.3] tokens saved
+  constraint       n=121 |  +8.3 [ -1.4, +18.0] points, +14.6 [ +5.1, +24.5] tokens saved
+  tool             n=116 |  +3.4 [ -0.9,  +8.3] points, -10.9 [-32.7,  +7.2] tokens saved
+
+stronger prompt in r12: v1_direct
+RULE: second draw (r13)

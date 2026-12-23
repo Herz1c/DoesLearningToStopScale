@@ -9,6 +9,8 @@ uses), a cap of 65 536 tokens instead of 4 096, questions taken in file order (q
 question's seed fixed by its id so that shards on two cards give what one run would, and all questions of a
 wave submitted together so that a few very long replies do not hold up short ones.
 
+A question may carry "logit_bias" ({token id: value added to its logit}) and "adapter" (a folder, used for this question
+instead of --adapter, so several checkpoints can share one run); without them nothing changes.
 Rows carry the generated token ids, the grades (stopping/grading.py: strict and "knows") and the row's `part`.
 Resumable: a question is written when all its samples are graded; running again skips written questions.
 """
@@ -75,11 +77,14 @@ def main():
     from vllm.lora.request import LoRARequest
     tokenizer = AutoTokenizer.from_pretrained(MODEL)
     _, close_id = chat.think_ids(tokenizer)
-    rank = json.loads((arguments.adapter / "adapter_config.json").read_text())["r"] if arguments.adapter else None
+    folders = sorted({str(q.get("adapter") or arguments.adapter or "") for q in todo} - {""})
+    ranks = [json.loads((Path(f) / "adapter_config.json").read_text())["r"] for f in folders]
+    rank = max(ranks) if ranks else None
     llm = LLM(model=MODEL, enable_prefix_caching=True, gpu_memory_utilization=0.90, seed=arguments.seed,
               max_model_len=arguments.max_tokens + 8192, max_num_seqs=arguments.max_seqs,
-              enable_lora=rank is not None, max_lora_rank=rank or 16, **chat.engine_options(MODEL))
-    lora = LoRARequest("candidate", 1, str(arguments.adapter.resolve())) if arguments.adapter else None
+              enable_lora=rank is not None, max_lora_rank=rank or 16, max_loras=max(1, len(folders)),
+              **chat.engine_options(MODEL))
+    loras = {f: LoRARequest(f"candidate{k}" if k else "candidate", k + 1, str(Path(f).resolve())) for k, f in enumerate(folders)}
 
     started, tokens = time.monotonic(), 0
     with path.open("a", encoding="utf-8") as stream:
@@ -87,9 +92,12 @@ def main():
             wave = todo[start:start + arguments.wave]
             prompts = [{"prompt_token_ids": chat.prompt_ids(tokenizer, q["prompt"])} for q in wave]
             params = [SamplingParams(**SAMPLING, n=arguments.samples, max_tokens=arguments.max_tokens,
-                                     seed=arguments.seed + q["question_id"]) for q in wave]
+                                     seed=arguments.seed + q["question_id"],
+                                     **({"logit_bias": {int(t): b for t, b in q["logit_bias"].items()}}
+                                        if q.get("logit_bias") else {})) for q in wave]
             records = []
-            for q, result in zip(wave, llm.generate(prompts, params, lora_request=lora, use_tqdm=False)):
+            chosen = [loras.get(str(q.get("adapter") or arguments.adapter or "")) for q in wave]
+            for q, result in zip(wave, llm.generate(prompts, params, lora_request=chosen if loras else None, use_tqdm=False)):
                 for k, output in enumerate(result.outputs):
                     ids = list(output.token_ids)
                     closed = close_id in ids
