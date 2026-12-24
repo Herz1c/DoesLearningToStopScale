@@ -1,10 +1,10 @@
 # Why learned stopping does not generalise, and what to train instead
 
-**Research note | 22 December 2026, results added until 23 December | exploratory. Sections 1–4 use stored data only. Section 5 is the proposal as first written, with corrections marked. Section 7 holds the results of the runs on the RTX box; their full outputs (`runs/prompt_screen`, `runs/distill`) are too large for the repository. The plans written before each round and the verdicts are in `rounds/`.**
+**Research note | 22 December 2026, results added until 24 December | exploratory. Sections 1–4 use stored data only. Section 5 is the proposal as first written, with corrections marked. Section 7 holds the results of the runs on the RTX box; their full outputs (`runs/prompt_screen`, `runs/distill`) are too large for the repository. The plans written before each round and the verdicts are in `rounds/`.**
 
-**Answer.** Our training taught the model *when to close*, as an absolute length. It left the reasoning itself unchanged. An absolute length cannot transfer to problems longer than the training problems. BottleCap's models show a different signature: a roughly proportional cut at every length. The proposal is to stop training on stop points and instead distil a brisker version of the same model, token by token, at every depth of a trace, and only where the shorter answer is still right. **Tested on Qwen3-4B, this works for length:** the trained model uses 29% fewer tokens on 660 held-out questions at the base's accuracy (−0.1 points [−1.9, +1.6]), and 25% fewer on questions with at least 8k thinking tokens. Whether those long questions lose a few points is still open. A model trained only on replies below 8k tokens shortens longer problems just as well (slope 1.01), which is the transfer our stop-point training lacked.
+**Answer.** Our training taught the model *when to close*, as an absolute length. It left the reasoning itself unchanged. An absolute length cannot transfer to problems longer than the training problems. BottleCap's models show a different signature: a roughly proportional cut at every length. The proposal is to stop training on stop points and instead distil a brisker version of the same model, token by token, at every depth of a trace, and only where the shorter answer is still right. **Tested on Qwen3-4B, this works for length but not yet for accuracy on long problems.** The trained model uses 29% fewer tokens on 660 held-out questions of mixed length at the base's accuracy (−0.1 points [−1.9, +1.6]). On 390 new questions with at least 8k thinking tokens it uses 26% fewer and **loses 3.8 points [−6.5, −1.2]**, more than the 2 this project allows. A model trained only on replies below 8k tokens shortens longer problems just as well (slope 1.01), which is the transfer our stop-point training lacked.
 
-**Status of the claims.** Sections 1 and 2 are measured on our data. Section 3 separates what BottleCap says from what I infer. Section 5 is my own combination of published parts. Its main idea held up in tests: the cut is close to proportional at every length (slope 0.92). The final model met the rules written before the last two rounds, but narrowly on two of the three. One central part, pinning the closing token to the base, was wrong and has been replaced (section 7). Training is only worth doing if it beats simply prompting the base model (section 6). It does so clearly only on tasks with explicit constraints; elsewhere it saves about 3 points more tokens at equal accuracy.
+**Status of the claims.** Sections 1 and 2 are measured on our data. Section 3 separates what BottleCap says from what I infer. Section 5 is my own combination of published parts. Its main idea held up in tests: the cut is close to proportional at every length (slope 0.92). The final model met the rules written before rounds r12 and r13, narrowly on two of the three; a larger test then showed that one of them, no loss on long questions, had been met by luck. One central part, pinning the closing token to the base, was wrong and has been replaced (section 7). Training is only worth doing if it beats simply prompting the base model (section 6). It does so clearly only on tasks with explicit constraints; elsewhere it saves about 3 points more tokens at equal accuracy.
 
 ## 1. The failure, measured
 
@@ -164,7 +164,7 @@ Everything ran on the RTX box and used none of the H200 hours.
 | 0c | Passed: none of the prompt's effect lies in the decision to stop |
 | 1 | Token half passed, accuracy half failed. The run without pinning was not made as planned; pinning turned out to be wrong for another reason |
 | 1b | Passed, on stored replies and by generation (r14): training below 8k carries over to longer problems |
-| 1c | Added after r5, not in the original plan: brevity only where the student is right. Passes the rules of r12 and r13, two of them narrowly |
+| 1c | Added after r5, not in the original plan: brevity only where the student is right. Passes the rules of r12 and r13, two of them narrowly. Fails the larger test on long questions of 24 December |
 | 2, 27B | Not started |
 
 ### Training must beat the prompt
@@ -420,7 +420,7 @@ r13 is a second draw of `gate2_close` and `v1_direct` on the same 660 questions,
 | Rule, written before r12 | Result on r12 + r13 [95%] | |
 |---|---|---|
 | (a) All 660, against the base: at most 2 points lost, at least 20% of tokens saved | −0.1 [−1.9, +1.6] points, 29% [27, 32] saved | holds |
-| (b) 167 long questions, against the base: at most 2 points lost | −1.0 [−6.2, +4.3] points, 25% [22, 29] saved | holds |
+| (b) 167 long questions, against the base: at most 2 points lost | −1.0 [−6.2, +4.3] points, 25% [22, 29] saved | holds here; **overturned** by the 390 new questions below |
 | (c) Against the stronger prompt, `v1_direct`: more accurate over all 660 with the interval above zero, and at most 3 points fewer tokens saved | +2.6 [+0.7, +4.5] points, 3.7 [1.4, 5.9] points more saved | holds |
 
 | By task type: points, tokens saved | Maths | Code | Choice | Constraint | Tool |
@@ -433,7 +433,7 @@ The slope is 0.92, against 0.29 and 0.33 for our stop-point adapters with large 
 **What this does and does not show:**
 
 - **The shortening without an overall loss is the solid part.** Over all 660 questions the second draw alone gives −1.7 [−3.9, +0.5] points and 30% saved, and all stored draws of all rounds give −0.4 [−2.0, +1.1] and 29%.
-- **"No loss on long problems" is not shown.** The three draws of `gate2_close` on the 167 long questions gave −5.8, +3.2 and −5.2 points. All three together give −2.6 [−7.2, +1.8], which would miss the limit of 2. The written rule leaves the first draw out because the model was chosen on it. A real loss of a few points is as likely as none. The plain prompt is in the same place (−2.8 [−7.4, +1.8]).
+- **"No loss on long problems" is not shown.** The three draws of `gate2_close` on the 167 long questions gave −5.8, +3.2 and −5.2 points. All three together give −2.6 [−7.2, +1.8], which would miss the limit of 2. The written rule leaves the first draw out because the model was chosen on it. The plain prompt is in the same place (−2.8 [−7.4, +1.8]). The larger test at the end of this section settles it: the loss is real.
 - **The accuracy advantage over the prompt comes from one task type.** On constraint tasks it is 11.2 [4.2, 18.3] points. On the other 539 questions it is +0.6 [−1.1, +2.4] points, with 3.4 [1.1, 5.6] points more tokens saved.
 - **r13 alone would have failed (b) and (c)**: −5.2 points on the long questions, and +0.8 [−2.0, +3.5] against the prompt.
 - **The section 6 rule**, at least 5 points more saved than the prompt at ≥8k, is not met: 3.3 [0.5, 6.0]. The r12 plan replaced it with (c), before the r12 replies but after r11 had shown a thin margin.
@@ -454,11 +454,36 @@ The checks beyond the written rules are in `rounds/r13/robustness.txt` and `verd
 - **Long training replies are not needed for length.** Training took 12 minutes instead of 85.
 - **Length transfer is not accuracy transfer.** Both models lose 7 points at ≥8k. Neither has the correctness gate; whether the gate also carries over from short to long replies has not been tested.
 
+### 390 new long questions: the model loses accuracy there (rounds long1 and long2, 24 December)
+
+The 167 long questions were too few to tell a loss of 0 from one of 7. This test uses maths and code questions on which `gate2_close` was neither trained nor chosen: 480 that no experiment had used and the 240 of two sets from the earlier stop-point experiments. A question counts as long if one base draw has at least 8k thinking tokens, and that draw is not used again. This leaves 390 questions with three draws of the base and three of `gate2_close`. The rule was written before any reply (`rounds/long1/PLAN.md`): a loss if the whole interval is below zero, and no draws added afterwards.
+
+**Verdict: it loses accuracy.**
+
+| Questions | n | Right, base → model | Points [95%] | Tokens saved [95%] |
+|---|---:|---:|---|---|
+| **All new long questions** | 390 | 59.9% → 56.1% | **−3.8 [−6.5, −1.2]** | 26% [24, 28] |
+| Maths | 183 | 79.6% → 76.1% | −3.5 [−6.9, +0.2] | 40% [37, 43] |
+| Code | 207 | 42.5% → 38.3% | −4.2 [−8.1, −0.3] | 17% [15, 19] |
+| Choosing draw 8–16k | 239 | 74.2% → 70.7% | −3.5 [−6.8, −0.1] | 31% [28, 34] |
+| Choosing draw ≥16k | 151 | 37.3% → 32.9% | −4.4 [−8.8, −0.2] | 21% [18, 24] |
+| Together with the earlier 167 | 557 | 57.7% → 54.2% | −3.5 [−5.7, −1.1] | 26% [24, 27] |
+
+- **The loss is real; its size is less certain.** The estimate is above the limit of 2 points, but the interval still allows a loss as small as 1.2.
+- **It is not a grading artefact.** Accepting answers inside unfinished thinking on both sides, or using only base draws made in this test, gives the same −3.8. Fewer than 1% of the replies lack the required answer form.
+- **It does not come from one group.** Maths and code, and both length groups, lose about the same. The parts in `rounds/long2/result.txt` are too small to read one by one.
+- **What is lost is reliability on problems the base can solve.** Where the first base draw is right (236 questions), the other base draws are right 86% of the time and the model 81%. Where it is wrong (154), both are at 18%.
+- **The overall result stands, for its mix.** The 660 questions include 167 long ones. The more long problems a workload has, the less "no loss" applies to it.
+
+**Likely cause, not tested.** The gate learns only from training questions that the base had solved in both stored draws, and few of those are long: 42 of the 535 replies in its first round had 8k thinking tokens or more, and 58 in the second, of which 17 and 15 were wrong. On the new questions the base itself is right only 60% of the time. So the gate has hardly seen the kind of problem on which the loss appears. The prompt it learns from is no safer there: −2.8 [−7.4, +1.8] on the earlier 167. It was not run on the new questions.
+
 ## 8. What to expect, and what would prove me wrong
 
 **Realistic target on 4B: 15–25% fewer thinking tokens at every length, with accuracy within noise.** CRISP gets 17–20% on AIME-level problems, and the model's own spread suggests about 20% is reachable. Do not expect the 60% headline of the short tasks. 27B has more slack, and ThinkingCap's 20–30% on hard maths and code is a sensible reference there.
 
-**Outcome on 4B:** 29% of all tokens and 25% at ≥8k, so somewhat more than expected. Accuracy is within noise overall. On long questions the noise is too wide to say.
+**Outcome on 4B:** 29% of all tokens and 25% at ≥8k, so somewhat more than expected. Accuracy is within noise overall, but 3.8 points [1.2, 6.5] lower on 390 new long questions, so the target is met for length and not for accuracy at every length.
+
+**Next step I would take:** a third round of the gate with long training questions, including those the base solves only some of the time, then the same 390 questions as the test. They stay valid for that as long as nothing is trained or chosen on them.
 
 The diagnosis is wrong if:
 - the concise prompts alone give a slope well below 1, because the model then also treats brevity as a length;
@@ -479,6 +504,7 @@ Later rounds, with the plan of each in `rounds/<round>/PLAN.md`:
 - **Open replies:** `open_thinking.py` finds the token where a student fails to close; `pin_target.py` shows the training target at that place.
 - **Length transfer** (r14): training with `--max-thinking 8000`; numbers in `rounds/r14/result.txt`.
 - **Final comparison** (r12, r13): `verdict.py --rounds r12,r13`, which also applies the written rules.
+- **Long questions** (long1, long2): `long_test.py prepare --round long1`, then `long2`, then `long_test.py report`. The commands are at the top of the script; the output is in `rounds/long2/result.txt`.
 
 Run from the repository root. These only read `runs/stop_v3`:
 `slope.py` (section 1), `markers.py` (2.2), `headroom.py` and `decomp.py` (2.4), `noise.py` (2.7), `mine.py` (section 4). `weight_delta.py` and `st.py` fetch public weights for section 3. The ratio in 2.5 was computed from `experiments/long_reasoning/rl_reward.py`. Suffix share and closing probabilities come from the 14 December audit (`analysis/long_audit`, not in the repository).

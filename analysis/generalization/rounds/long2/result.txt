@@ -1,0 +1,34 @@
+complete new long questions: 390; earlier ones: 167 with [3] draws of the model and [1, 3] of the base
+
+new questions
+  all                                n=390 right  59.9 ->  56.1 |  -3.8 [ -6.5,  -1.2] points | 25.8 [23.7, 27.9] % tokens saved
+  math                               n=183 right  79.6 ->  76.1 |  -3.5 [ -6.9,  +0.2] points | 39.6 [36.5, 42.6] % tokens saved
+  code                               n=207 right  42.5 ->  38.3 |  -4.2 [ -8.1,  -0.3] points | 17.2 [15.1, 19.2] % tokens saved
+  unused pool                        n=248 right  64.8 ->  59.9 |  -4.8 [ -7.8,  -1.9] points | 27.4 [24.9, 30.0] % tokens saved
+  e0, e1                             n=142 right  51.4 ->  49.3 |  -2.1 [ -7.3,  +3.1] points | 23.1 [19.7, 26.5] % tokens saved
+  choosing draw 8-16k                n=239 right  74.2 ->  70.7 |  -3.5 [ -6.8,  -0.1] points | 30.9 [28.1, 33.8] % tokens saved
+  choosing draw 16k or more          n=151 right  37.3 ->  32.9 |  -4.4 [ -8.8,  -0.2] points | 20.6 [17.7, 23.5] % tokens saved
+  cf_1300-1600                       n= 46 right  58.0 ->  48.6 |  -9.4 [-18.1,  -0.7] points | 16.0 [10.3, 21.1] % tokens saved
+  cf_1700-2000                       n= 63 right  41.8 ->  45.0 |  +3.2 [ -4.2, +10.6] points | 20.8 [17.1, 24.4] % tokens saved
+  cf_2100-2400                       n= 58 right  30.5 ->  23.6 |  -6.9 [-13.2,  -1.1] points | 16.1 [12.0, 19.8] % tokens saved
+  cf_2500+                           n= 20 right   8.3 ->   6.7 |  -1.7 [-11.7,  +8.3] points | 13.4 [ 9.5, 17.3] % tokens saved
+  cf_800-1200                        n= 20 right  78.3 ->  68.3 | -10.0 [-23.3,  +3.3] points | 15.9 [ 8.1, 23.7] % tokens saved
+  dm_3-4                             n=  7 right  76.2 ->  66.7 |  -9.5 [-33.3,  +9.5] points | 24.2 [-7.4, 46.8] % tokens saved
+  dm_5                               n= 24 right  95.8 ->  88.9 |  -6.9 [-15.3,  +0.0] points | 35.8 [26.7, 44.8] % tokens saved
+  dm_6                               n= 37 right  78.4 ->  77.5 |  -0.9 [ -9.9,  +9.0] points | 43.1 [36.2, 49.2] % tokens saved
+  dm_7                               n= 37 right  80.2 ->  77.5 |  -2.7 [ -9.0,  +3.6] points | 43.6 [38.8, 48.5] % tokens saved
+  dm_8-9                             n= 52 right  67.9 ->  66.7 |  -1.3 [ -8.3,  +5.8] points | 41.1 [35.3, 46.6] % tokens saved
+  harp_amc                           n= 26 right  89.7 ->  82.1 |  -7.7 [-16.7,  +0.0] points | 31.6 [24.4, 38.6] % tokens saved
+  draw 1 of the model                n=390 right  59.9 ->  54.6 |  -5.3 [ -9.0,  -1.7] points | 24.8 [22.0, 27.6] % tokens saved
+  draw 2 of the model                n=390 right  59.9 ->  58.5 |  -1.5 [ -4.9,  +1.9] points | 27.1 [24.5, 29.8] % tokens saved
+  draw 3 of the model                n=390 right  59.9 ->  55.1 |  -4.8 [ -8.5,  -1.1] points | 25.4 [23.0, 28.0] % tokens saved
+
+new and earlier questions together
+  all                                n=557 right  57.7 ->  54.2 |  -3.5 [ -5.7,  -1.1] points | 25.6 [23.9, 27.3] % tokens saved
+  math                               n=241 right  80.1 ->  76.3 |  -3.7 [ -6.8,  -0.8] points | 39.4 [36.6, 42.0] % tokens saved
+  code                               n=316 right  40.6 ->  37.3 |  -3.3 [ -6.6,  +0.1] points | 18.1 [16.3, 19.9] % tokens saved
+  earlier 167 alone                  n=167 right  52.5 ->  49.9 |  -2.6 [ -7.2,  +2.0] points | 25.2 [22.0, 28.4] % tokens saved
+unfinished replies, base: 7 of 1170 without an end of the thinking, 8 cut at the limit
+unfinished replies, model: 1 of 1170 without an end of the thinking, 1 cut at the limit
+
+RULE: LOSES ACCURACY: the whole interval is below 0
