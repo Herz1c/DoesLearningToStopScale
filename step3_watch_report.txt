@@ -1,0 +1,39 @@
+=== watch report Thu Nov 19 06:42:52 AM CET 2026 ===
+sacct: error: _open_persist_conn: failed to open persistent connection to host:localhost:6819: Connection refused
+sacct: error: Sending PersistInit msg: Connection refused
+sacct: error: Problem talking to the database: Connection refused
+--- slurm out tail:
+=== job start Wed Nov 18 06:41:14 PM CET 2026 on gpu02
+0, NVIDIA H200, 0 MiB
+1, NVIDIA H200, 0 MiB
+--- leftovers above, if any
+=== train script exit 0 Thu Nov 19 06:40:21 AM CET 2026
+--- train_27b.log tail:
+  accuracy change   +0.01 pp  CI [-0.85 pp, +0.88 pp]
+grpo_full2:
+average over 4 benchmarks (bfcl, ifeval, mbpp, svamp; BFCL pooled; geometric mean of token ratios)
+  tokens saved      +60.4%    CI [+58.7%, +62.0%]
+  accuracy change   +0.06 pp  CI [-0.81 pp, +0.94 pp]
+mixG_full:
+average over 4 benchmarks (bfcl, ifeval, mbpp, svamp; BFCL pooled; geometric mean of token ratios)
+  tokens saved      +42.4%    CI [+40.6%, +44.1%]
+  accuracy change   +1.73 pp  CI [+0.97 pp, +2.52 pp]
+[11-19 06:39:41] MAIN RESULT DONE
+grpo_full1 against the base model:
+average over 4 benchmarks (bfcl, ifeval, mbpp, svamp; BFCL pooled; geometric mean of token ratios)
+  tokens saved      +60.3%    CI [+58.5%, +62.0%]
+  accuracy change   +0.01 pp  CI [-0.85 pp, +0.88 pp]
+grpo_full2 against the base model:
+average over 4 benchmarks (bfcl, ifeval, mbpp, svamp; BFCL pooled; geometric mean of token ratios)
+  tokens saved      +60.4%    CI [+58.7%, +62.0%]
+  accuracy change   +0.06 pp  CI [-0.81 pp, +0.94 pp]
+mixG_full against the base model:
+average over 4 benchmarks (bfcl, ifeval, mbpp, svamp; BFCL pooled; geometric mean of token ratios)
+  tokens saved      +42.4%    CI [+40.6%, +44.1%]
+  accuracy change   +1.73 pp  CI [+0.97 pp, +2.52 pp]
+
+RL stage: 50 steps, 242 min
+[11-19 06:40:21] ALL DONE (stages: data sft grpo eval extras) - send back results_27b_step3.tar.gz (900M)
+RESULT: ALL DONE
+-rw-r--r-- 1 user project 939280696 Nov 19 06:40 $PERUN_BASE/repo/results_27b_step3.tar.gz
+copied to $PERUN_BASE/results_27b_step3.tar.gz

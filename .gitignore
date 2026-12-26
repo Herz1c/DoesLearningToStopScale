@@ -13,3 +13,8 @@ outputs/
 
 # private research log
 PROGRESS.md
+
+# tc_bench: downloaded or generated on the machine that runs it
+tc_bench/runs_smoke/
+tc_bench/nltk_data/
+tc_bench/tau2-bench/

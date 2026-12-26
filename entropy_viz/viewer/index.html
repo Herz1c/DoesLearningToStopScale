@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Entropy diagnostic · Qwen3-4B</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-1: #ffffff; --plane: #f9f9f9; --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --s-base: #257de0; --s-grpo: #f47230; --s-pilot_trace: #00b894;
+  --set-gsm8k: #6a4ce2; --set-math500: #ee7fac; --set-gpqa: #f2a600;
+  --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d;
+  --heat: 37,125,224; --heat-neg: 236,70,71; --sel: rgba(242,166,0,0.18); --sel-line: #f2a600;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-1: #191919; --plane: #0b0b0b; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --s-base: #338ced; --s-grpo: #e76624; --s-pilot_trace: #00a888;
+    --set-gsm8k: #9887ef; --set-math500: #e24d8b; --set-gpqa: #d28e05;
+    --heat: 51,140,237; --heat-neg: 235,98,99; --sel: rgba(210,142,5,0.22); --sel-line: #d28e05;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-1: #191919; --plane: #0b0b0b; --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+  --s-base: #338ced; --s-grpo: #e76624; --s-pilot_trace: #00a888;
+    --set-gsm8k: #9887ef; --set-math500: #e24d8b; --set-gpqa: #d28e05;
+  --heat: 51,140,237; --heat-neg: 235,98,99; --sel: rgba(210,142,5,0.22); --sel-line: #d28e05;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root { background: var(--plane); color: var(--text-primary); height: 100vh; display: grid;
+  grid-template-columns: 300px 1fr; grid-template-rows: auto 1fr; }
+header { grid-column: 1 / 3; display: flex; gap: 16px; align-items: center; padding: 8px 14px;
+  border-bottom: 1px solid var(--border); background: var(--surface-1); }
+header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+header .sub { color: var(--text-secondary); }
+.tabs button, .chip { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  border-radius: 6px; padding: 3px 9px; cursor: pointer; font: inherit; }
+.tabs button.on, .chip.on { background: var(--text-primary); color: var(--surface-1); }
+aside { overflow: auto; border-right: 1px solid var(--border); background: var(--surface-1); padding: 8px; }
+aside .filters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; position: sticky; top: -8px;
+  background: var(--surface-1); padding: 6px 0; z-index: 2; }
+.q { padding: 6px; border-radius: 6px; margin-bottom: 4px; border: 1px solid transparent; }
+.q:hover { border-color: var(--border); }
+.q .meta { color: var(--text-secondary); font-size: 11px; }
+.q .txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr { display: inline-flex; gap: 4px; align-items: center; margin: 3px 4px 0 0; padding: 1px 6px; border-radius: 4px;
+  border: 1px solid var(--border); cursor: pointer; font-size: 11px; font-variant-numeric: tabular-nums; }
+.tr.on { outline: 2px solid var(--text-primary); }
+.sw { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+main { overflow: auto; padding: 12px 16px 40px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+.qtext { white-space: pre-wrap; max-height: 7.5em; overflow: auto; font-size: 12px; }
+.qtext.open { max-height: none; }
+.row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.muted { color: var(--text-secondary); }
+label { display: inline-flex; gap: 5px; align-items: center; }
+select, input[type=range] { font: inherit; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-secondary); font-size: 12px; }
+.legend .ln { width: 16px; height: 2px; display: inline-block; vertical-align: middle; margin-right: 4px; }
+canvas { display: block; width: 100%; }
+table.stats { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 12px; }
+table.stats th, table.stats td { padding: 3px 10px; text-align: right; border-bottom: 1px solid var(--grid); }
+table.stats th:first-child, table.stats td:first-child { text-align: left; }
+table.stats th { color: var(--text-secondary); font-weight: 500; }
+#text { font: 13px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+#text span.t { border-radius: 2px; }
+#text span.t.insel { box-shadow: inset 0 -2px 0 var(--sel-line); }
+#text .para { display: inline-block; font: 11px system-ui, sans-serif; color: var(--text-secondary); border: 1px solid var(--border);
+  border-radius: 4px; padding: 0 5px; margin: 0 6px 0 0; cursor: pointer; user-select: none; vertical-align: 1px; }
+#text .think-end { display: block; margin: 10px 0; padding: 4px 8px; border-top: 2px dashed var(--axis);
+  color: var(--text-secondary); font: 11px system-ui, sans-serif; user-select: none; }
+.ok { color: var(--good); } .bad { color: var(--bad); } .mid { color: var(--text-secondary); }
+#tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.15);
+  display: none; z-index: 10; max-width: 420px; font-variant-numeric: tabular-nums; }
+#tip code { font-family: ui-monospace, monospace; background: var(--plane); padding: 0 3px; border-radius: 3px; white-space: pre; }
+.hint { font-size: 11px; color: var(--text-secondary); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.empty { padding: 40px; color: var(--text-secondary); }
+h2 { font-size: 13px; margin: 0 0 6px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <h1>Entropy diagnostic</h1><span class="sub" id="model"></span>
+    <span class="tabs"><button id="tab-trace" class="on">Trace</button> <button id="tab-agg">Aggregate</button></span>
+    <span style="flex:1"></span>
+    <label class="muted">Theme <select id="theme"><option value="">system</option><option>light</option><option>dark</option></select></label>
+  </header>
+  <aside>
+    <div class="filters" id="filters"></div>
+    <div id="qlist"></div>
+  </aside>
+  <main id="main-trace">
+    <div class="empty" id="empty">Pick a trace on the left.</div>
+    <div id="trace-view" hidden>
+      <div class="card">
+        <div class="row"><b id="t-title"></b><span id="t-meta" class="muted"></span>
+          <span style="flex:1"></span><button class="chip" id="qtoggle">Show whole question</button></div>
+        <div class="qtext" id="qtext"></div>
+      </div>
+      <div class="card">
+        <div class="row" style="margin-bottom:6px">
+          <label>Metric <select id="metric">
+            <option value="H">entropy (bits)</option>
+            <option value="S">surprisal of the written token (bits)</option>
+            <option value="V">varentropy (bits²)</option>
+            <option value="R">rank of the written token</option>
+          </select></label>
+          <label>Smoothing <input type="range" id="smooth" min="1" max="401" step="2" value="31"><span id="smooth-v"></span> tokens</label>
+          <span id="scorer-boxes" class="row" style="gap:8px"></span>
+          <label><input type="checkbox" id="diff"> Δ vs base</label>
+          <button class="chip" id="zoomsel">Zoom to selection</button><button class="chip" id="zoomreset">Reset zoom</button>
+        </div>
+        <div class="legend" id="legend"></div>
+        <canvas id="chart" height="330"></canvas>
+        <div class="hint">Top: per-token metric (moving average), dashed vertical = &lt;/think&gt;. Forced answers at each paragraph boundary on the scorer's strip: ✓ both right, ½ one right, ✗ none; ▼ settled point (right from here to the end).
+          Bottom: paragraph means. Drag to select a range; click to jump the text there.</div>
+      </div>
+      <div class="card">
+        <h2>Selection <span class="muted" id="sel-label"></span></h2>
+        <div id="sel-stats" class="muted">Drag on the chart, select text below, or click a ¶ badge.</div>
+      </div>
+      <div class="card">
+        <div class="row" style="margin-bottom:6px">
+          <label>Colour text by <select id="colorby"></select></label>
+          <label>Scale max <input type="range" id="cmax" min="0.5" max="12" step="0.5" value="4"><span id="cmax-v"></span></label>
+          <span class="hint">Hover a token for its distribution under that scorer.</span>
+        </div>
+        <div id="text"></div>
+      </div>
+    </div>
+  </main>
+  <main id="main-agg" hidden>
+    <div class="card">
+      <div class="row">
+        <label>Lines by <select id="a-by"><option value="set">set (one trace:scorer pair)</option><option value="scorer">scorer (base traces, sets pooled)</option></select></label>
+        <label id="a-pair-l">Trace : scorer <select id="a-pair"></select></label>
+        <label>Metric <select id="a-metric"><option value="2">entropy</option><option value="3">surprisal</option><option value="4">varentropy</option></select></label>
+        <label><input type="checkbox" id="a-norm"> divide by the trace's own mean (relative)</label>
+        <span class="hint">Thinking paragraphs only; answers after &lt;/think&gt; excluded. Uses the sets ticked on the left.</span>
+      </div>
+    </div>
+    <div class="card"><h2>Paragraph mean around the settled point</h2>
+      <div class="hint">x = paragraphs before (−) / after (+) the paragraph after which forced answers are right to the end; mean over traces with a settled point.</div>
+      <canvas id="agg1" height="260"></canvas><div id="agg1-n" class="hint"></div></div>
+    <div class="grid2">
+      <div class="card"><h2>Paragraph mean by the forced answer at its end</h2>
+        <canvas id="agg2" height="240"></canvas><div id="agg2-n" class="hint"></div></div>
+      <div class="card"><h2>Paragraph mean along the thinking (10 bins of position)</h2>
+        <canvas id="agg3" height="240"></canvas></div>
+    </div>
+  </main>
+</div>
+<div id="tip"></div>
+<script src="data/index.js"></script>
+<script>
+"use strict";
+const IDX = window.EV_INDEX;
+const SETS = [["gsm8k", "GSM8K"], ["math500", "MATH-500"], ["gpqa", "GPQA-Diamond"]];
+const NAMES = { base: "base", grpo: "grpo (short-task adapter)", pilot_trace: "pilot_trace (long pilot)" };
+const SHORT = { base: "base", grpo: "grpo", pilot_trace: "pilot" };
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+const color = (s) => css("--s-" + s) || "#888";
+const fmt = (x, d = 2) => (x == null || !isFinite(x)) ? "–" : x.toFixed(d);
+const kfmt = (n) => n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
+const tip = $("tip");
+function showTip(html, e) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => tip.style.display = "none";
+function forcedMark(right, n) {
+  if (right === n) return `<span class="ok">✓ ${right}/${n}</span>`;
+  if (right === 0) return `<span class="bad">✗ ${right}/${n}</span>`;
+  return `<span class="mid">½ ${right}/${n}</span>`;
+}
+
+// ---------- state
+const state = { sets: new Set(SETS.map(s => s[0])), models: new Set(IDX.traces), tid: null, data: null,
+  scorers: [], shown: new Set(), metric: "H", smooth: 31, diff: false, colorby: null, cmax: 4,
+  sel: null, view: null };
+const cache = {};
+let pending = null;
+window.EV_LOAD = (d) => { cache[d.tid] = d; if (pending) { pending(d); pending = null; } };
+function load(tid) {
+  if (cache[tid]) return Promise.resolve(cache[tid]);
+  return new Promise((resolve, reject) => {
+    pending = resolve;
+    const s = document.createElement("script");
+    s.src = "data/t/" + encodeURIComponent(tid) + ".js";
+    s.onerror = () => reject(new Error("cannot load " + s.src));
+    document.body.appendChild(s);
+  });
+}
+
+// ---------- sidebar
+$("model").textContent = IDX.model + " · " + IDX.items.length + " traces";
+function renderFilters() {
+  const f = $("filters"); f.innerHTML = "";
+  for (const [k, name] of SETS) {
+    const b = document.createElement("button");
+    b.className = "chip" + (state.sets.has(k) ? " on" : ""); b.textContent = name;
+    b.onclick = () => { state.sets.has(k) ? state.sets.delete(k) : state.sets.add(k); renderFilters(); renderList(); renderAgg(); };
+    f.appendChild(b);
+  }
+  for (const m of IDX.traces) {
+    const b = document.createElement("button");
+    b.className = "chip" + (state.models.has(m) ? " on" : "");
+    b.innerHTML = `<span class="sw" style="background:${color(m)}"></span> ${SHORT[m] || m}`;
+    b.onclick = () => { state.models.has(m) ? state.models.delete(m) : state.models.add(m); renderFilters(); renderList(); };
+    f.appendChild(b);
+  }
+}
+function renderList() {
+  const box = $("qlist"); box.innerHTML = "";
+  const byQ = {};
+  for (const it of IDX.items) (byQ[it.qid] = byQ[it.qid] || []).push(it);
+  for (const q of IDX.questions) {
+    if (!state.sets.has(q.source) || !byQ[q.qid]) continue;
+    const items = byQ[q.qid].filter(it => state.models.has(it.trace));
+    if (!items.length) continue;
+    const d = document.createElement("div"); d.className = "q";
+    const setName = SETS.find(s => s[0] === q.source)[1];
+    d.innerHTML = `<div class="meta">${setName} · ${q.part || ""} · gold ${escapeHtml(String(q.answer)).slice(0, 30)}</div>
+      <div class="txt">${escapeHtml(q.prompt.slice(0, 140))}</div>`;
+    for (const it of items.sort((a, b) => IDX.traces.indexOf(a.trace) - IDX.traces.indexOf(b.trace) || a.sample - b.sample)) {
+      const t = document.createElement("span");
+      t.className = "tr" + (it.tid === state.tid ? " on" : "");
+      t.title = `${it.trace} sample ${it.sample}: ${it.knows ? "right" : "wrong"}, ${it.thinking_tokens} thinking tokens of ${it.tokens}` +
+        (it.finished ? "" : " (hit the cap)");
+      t.innerHTML = `<span class="sw" style="background:${color(it.trace)}"></span>${SHORT[it.trace] || it.trace}#${it.sample}
+        <span class="${it.knows ? "ok" : "bad"}">${it.knows ? "✓" : "✗"}</span> ${kfmt(it.thinking_tokens)}${it.finished ? "" : "⚠"}`;
+      t.onclick = () => openTrace(it.tid);
+      d.appendChild(t);
+    }
+    box.appendChild(d);
+  }
+}
+function escapeHtml(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+// ---------- trace view
+async function openTrace(tid) {
+  state.tid = tid; renderList();
+  const it = IDX.items.find(i => i.tid === tid);
+  let d;
+  try { d = await load(tid); } catch (e) { $("empty").textContent = e.message; return; }
+  state.data = d; state.item = it;
+  state.scorers = Object.keys(d.scorers).filter(s => d.scorers[s]).sort((a, b) => IDX.traces.indexOf(a) - IDX.traces.indexOf(b));
+  state.shown = new Set(state.scorers);
+  state.colorby = state.scorers.includes(it.trace) ? it.trace : state.scorers[0];
+  state.sel = null; state.view = [0, d.pieces.length];
+  const q = IDX.questions[it.qid];
+  $("empty").hidden = true; $("trace-view").hidden = false;
+  $("t-title").textContent = `${SETS.find(s => s[0] === q.source)[1]} · ${q.name || q.qid} · trace by ${NAMES[it.trace] || it.trace}, sample ${it.sample}`;
+  $("t-meta").innerHTML = `gold <b>${escapeHtml(String(q.answer))}</b> · reply ${it.knows ? '<span class="ok">✓ right</span>' : '<span class="bad">✗ wrong</span>'}
+    · ${it.thinking_tokens} thinking / ${it.tokens} tokens${it.finished ? "" : " · ⚠ hit the cap"}${it.closed ? "" : " · thinking never closed"}`;
+  $("qtext").textContent = q.prompt;
+  const boxes = $("scorer-boxes"); boxes.innerHTML = "";
+  for (const s of state.scorers) {
+    const l = document.createElement("label");
+    l.innerHTML = `<input type="checkbox" checked> <span class="sw" style="background:${color(s)}"></span>${SHORT[s]}`;
+    l.querySelector("input").onchange = (e) => { e.target.checked ? state.shown.add(s) : state.shown.delete(s); draw(); renderSel(); };
+    boxes.appendChild(l);
+  }
+  $("diff").disabled = !(state.scorers.includes("base") && state.scorers.length > 1);
+  if ($("diff").disabled) { $("diff").checked = false; state.diff = false; }
+  const cb = $("colorby"); cb.innerHTML = "";
+  for (const s of state.scorers) cb.add(new Option(NAMES[s] || s, s, false, s === state.colorby));
+  buildText(); draw(); renderSel();
+}
+
+function series(s, metric) {
+  const d = state.data.scorers[s];
+  if (metric === "H") return d.H;
+  if (metric === "V") return d.V;
+  if (metric === "S") return d.lp.map(v => -v);
+  if (metric === "R") return d.rk;
+}
+function values(s) {
+  const v = series(s, state.metric);
+  if (state.diff && s !== "base") { const b = series("base", state.metric); return v.map((x, i) => x - b[i]); }
+  return v;
+}
+function smoothArr(v, w) {
+  if (w <= 1) return v;
+  const n = v.length, h = (w - 1) >> 1, pre = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + v[i];
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const a = Math.max(0, i - h), b = Math.min(n, i + h + 1); out[i] = (pre[b] - pre[a]) / (b - a); }
+  return out;
+}
+const mean = (v, a, b) => { let s = 0; for (let i = a; i < b; i++) s += v[i]; return b > a ? s / (b - a) : NaN; };
+
+// canvas helper
+function setupCanvas(cv) {
+  const r = devicePixelRatio || 1, w = cv.clientWidth, h = +cv.getAttribute("height");
+  cv.width = w * r; cv.height = h * r; cv.style.height = h + "px";
+  const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); return [g, w, h];
+}
+function niceTicks(lo, hi, n = 4) {
+  const span = hi - lo || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => span / s <= n) || 10 * mag;
+  const out = []; for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) out.push(+t.toFixed(10)); return out;
+}
+
+const L = { left: 48, right: 12, top: 0, strip: 14, gap: 8 };
+let geo = null;
+function draw() {
+  const d = state.data; if (!d) return;
+  const cv = $("chart"), [g, W, H] = setupCanvas(cv);
+  const shown = state.scorers.filter(s => state.shown.has(s) && !(state.diff && s === "base"));
+  const strips = state.scorers.filter(s => state.shown.has(s) && (d.forced[s] || []).length);
+  const top = 6 + strips.length * L.strip + 4;
+  const mainH = Math.round((H - top - 26) * 0.68), paraTop = top + mainH + L.gap + 6, paraH = H - paraTop - 22;
+  const [x0, x1] = state.view;
+  const X = (i) => L.left + (i - x0) / (x1 - x0) * (W - L.left - L.right);
+  geo = { X, x0, x1, W, top, mainH, paraTop, paraH, strips };
+  const sm = {}, para = {};
+  let lo = Infinity, hi = -Infinity, plo = Infinity, phi = -Infinity;
+  for (const s of shown) {
+    const v = values(s); sm[s] = smoothArr(v, state.smooth);
+    for (let i = x0; i < x1; i++) { if (sm[s][i] < lo) lo = sm[s][i]; if (sm[s][i] > hi) hi = sm[s][i]; }
+    para[s] = d.spans.map(([a, b]) => mean(v, a, b));
+    d.spans.forEach(([a, b], k) => { if (b > x0 && a < x1) { plo = Math.min(plo, para[s][k]); phi = Math.max(phi, para[s][k]); } });
+  }
+  if (!shown.length) { lo = 0; hi = 1; plo = 0; phi = 1; }
+  if (!state.diff) { lo = Math.min(0, lo); plo = Math.min(0, plo); }
+  const Y = (v) => top + mainH - (v - lo) / (hi - lo || 1) * mainH;
+  const PY = (v) => paraTop + paraH - (v - plo) / (phi - plo || 1) * paraH;
+  geo.Y = Y; geo.sm = sm; geo.para = para;
+  g.font = "11px system-ui, sans-serif"; g.textBaseline = "middle";
+  const ink2 = css("--text-secondary"), grid = css("--grid"), axis = css("--axis");
+  // grid + axes
+  for (const [yy, ticks, fn] of [[Y, niceTicks(lo, hi), Y], [PY, niceTicks(plo, phi, 2), PY]]) {
+    for (const t of ticks) { g.strokeStyle = grid; g.lineWidth = 1; g.beginPath(); g.moveTo(L.left, fn(t) + .5); g.lineTo(W - L.right, fn(t) + .5); g.stroke();
+      g.fillStyle = ink2; g.textAlign = "right"; g.fillText(fmt(t, Math.abs(t) < 10 ? 1 : 0), L.left - 6, fn(t)); }
+  }
+  g.save(); g.translate(11, top + mainH / 2); g.rotate(-Math.PI / 2); g.textAlign = "center"; g.fillStyle = ink2;
+  g.fillText(({ H: "entropy", S: "surprisal", V: "varentropy", R: "rank" })[state.metric] + (state.diff ? " Δ vs base" : ""), 0, 0); g.restore();
+  g.save(); g.translate(11, paraTop + paraH / 2); g.rotate(-Math.PI / 2); g.textAlign = "center"; g.fillStyle = ink2; g.fillText("¶ mean", 0, 0); g.restore();
+  // paragraph boundaries
+  g.strokeStyle = grid;
+  for (const [a] of d.spans) if (a > x0 && a < x1) { g.beginPath(); g.moveTo(X(a) + .5, top); g.lineTo(X(a) + .5, paraTop + paraH); g.stroke(); }
+  // selection
+  if (state.sel) { const [a, b] = state.sel; g.fillStyle = css("--sel"); g.fillRect(X(Math.max(a, x0)), top, Math.max(2, X(Math.min(b, x1)) - X(Math.max(a, x0))), paraTop + paraH - top); }
+  // </think>
+  if (d.think_end < d.pieces.length && d.think_end >= x0 && d.think_end <= x1) {
+    g.strokeStyle = axis; g.setLineDash([4, 3]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(d.think_end), top); g.lineTo(X(d.think_end), paraTop + paraH); g.stroke(); g.setLineDash([]);
+    g.fillStyle = ink2; g.textAlign = "left"; g.fillText("</think>", X(d.think_end) + 4, top + 8);
+  }
+  if (state.diff) { g.strokeStyle = axis; g.beginPath(); g.moveTo(L.left, Y(0)); g.lineTo(W - L.right, Y(0)); g.stroke(); g.beginPath(); g.moveTo(L.left, PY(0)); g.lineTo(W - L.right, PY(0)); g.stroke(); }
+  // lines
+  const step = Math.max(1, Math.floor((x1 - x0) / (W * 2)));
+  for (const s of shown) {
+    g.strokeStyle = color(s); g.lineWidth = 2; g.lineJoin = "round"; g.beginPath();
+    for (let i = x0; i < x1; i += step) { const x = X(i), y = Y(sm[s][i]); i === x0 ? g.moveTo(x, y) : g.lineTo(x, y); }
+    g.stroke();
+    // paragraph step bars
+    g.beginPath();
+    d.spans.forEach(([a, b], k) => { if (b <= x0 || a >= x1) return; const xa = X(Math.max(a, x0)), xb = X(Math.min(b, x1)), y = PY(para[s][k]);
+      g.moveTo(xa, y); g.lineTo(xb, y); });
+    g.stroke();
+  }
+  // forced-answer strips
+  const good = css("--good"), bad = css("--bad"), surf = css("--surface-1");
+  strips.forEach((s, k) => {
+    const y = 6 + k * L.strip + L.strip / 2;
+    g.fillStyle = color(s); g.fillRect(4, y - 4, 8, 8);
+    g.fillStyle = ink2; g.textAlign = "left"; g.fillText(SHORT[s], 15, y);
+    const cuts = d.forced[s];
+    const it = state.item.summary[s] || {};
+    for (const c of cuts) {
+      if (c.cut < x0 || c.cut > x1) continue;
+      const r = c.right.filter(Boolean).length, n = c.right.length, x = X(c.cut);
+      g.beginPath(); g.arc(x, y, 4, 0, 2 * Math.PI);
+      g.fillStyle = r === n ? good : r === 0 ? bad : surf; g.fill();
+      g.lineWidth = 1.5; g.strokeStyle = r === n ? good : r === 0 ? bad : ink2; g.stroke();
+      if (r > 0 && r < n) { g.beginPath(); g.arc(x, y, 4, Math.PI / 2, 3 * Math.PI / 2); g.fillStyle = good; g.fill(); }
+    }
+    if (it.settled != null && it.settled >= x0 && it.settled <= x1) {
+      const x = X(it.settled); g.fillStyle = color(s); g.beginPath(); g.moveTo(x - 5, top - 2); g.lineTo(x + 5, top - 2); g.lineTo(x, top + 5); g.fill();
+      g.strokeStyle = color(s); g.setLineDash([2, 3]); g.lineWidth = 1; g.beginPath(); g.moveTo(x, top); g.lineTo(x, paraTop + paraH); g.stroke(); g.setLineDash([]);
+    }
+  });
+  // x axis
+  g.fillStyle = ink2; g.textAlign = "center";
+  for (const t of niceTicks(x0, x1, 8)) { g.fillText(kfmt(t), X(t), H - 8); }
+  g.strokeStyle = axis; g.beginPath(); g.moveTo(L.left, paraTop + paraH + .5); g.lineTo(W - L.right, paraTop + paraH + .5); g.stroke();
+  // hover crosshair
+  if (geo.hover != null) { g.strokeStyle = css("--text-primary"); g.globalAlpha = .4; g.beginPath(); g.moveTo(X(geo.hover), top); g.lineTo(X(geo.hover), paraTop + paraH); g.stroke(); g.globalAlpha = 1; }
+  // legend
+  $("legend").innerHTML = shown.map(s => `<span><span class="ln" style="background:${color(s)}"></span>${NAMES[s] || s}</span>`).join("") +
+    `<span>forced answer: <span class="ok">● ✓ right twice</span> · <span class="mid">◐ ½</span> · <span class="bad">● ✗ wrong</span></span>`;
+}
+
+// chart interaction
+const cv = $("chart");
+const toIndex = (e) => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
+  return Math.max(geo.x0, Math.min(geo.x1 - 1, Math.round(geo.x0 + (x - L.left) / (geo.W - L.left - L.right) * (geo.x1 - geo.x0)))); };
+let drag = null;
+cv.addEventListener("mousedown", (e) => { if (!geo) return; drag = { a: toIndex(e), moved: false }; });
+window.addEventListener("mouseup", (e) => {
+  if (!drag) return;
+  const b = toIndex(e);
+  if (!drag.moved || Math.abs(b - drag.a) < 2) { scrollToToken(b); }
+  else { setSel(Math.min(drag.a, b), Math.max(drag.a, b) + 1); }
+  drag = null;
+});
+cv.addEventListener("mousemove", (e) => {
+  if (!geo) return;
+  const i = toIndex(e);
+  if (drag) { drag.moved = true; state.sel = [Math.min(drag.a, i), Math.max(drag.a, i) + 1]; }
+  geo.hover = i; draw();
+  const d = state.data, k = d.spans.findIndex(([a, b]) => i >= a && i < b);
+  let html = `<b>token ${i}</b> <code>${escapeHtml(JSON.stringify(d.pieces[i]).slice(1, -1))}</code> · ¶${k + 1}${i >= d.think_end ? " (answer)" : ""}<br>`;
+  for (const s of state.scorers.filter(s => state.shown.has(s) && geo.sm[s])) {
+    html += `<span class="sw" style="background:${color(s)}"></span> ${SHORT[s]}: smoothed ${fmt(geo.sm[s][i])}, token ${fmt(values(s)[i])}, ¶ mean ${fmt(geo.para[s][k])}<br>`;
+  }
+  const end = d.spans[k] && d.spans[k][1];
+  for (const s of geo.strips) {
+    const c = d.forced[s].find(c => c.cut === end);
+    if (c) html += `${SHORT[s]} forced at end of ¶${k + 1}: ${forcedMark(c.right.filter(Boolean).length, c.right.length)}<br>`;
+  }
+  showTip(html, e);
+});
+cv.addEventListener("mouseleave", () => { if (geo) { geo.hover = null; draw(); } hideTip(); });
+$("zoomsel").onclick = () => { if (state.sel) { state.view = [state.sel[0], Math.max(state.sel[1], state.sel[0] + 10)]; draw(); } };
+$("zoomreset").onclick = () => { if (state.data) { state.view = [0, state.data.pieces.length]; draw(); } };
+
+// ---------- text
+let spansEl = [];
+function buildText() {
+  const d = state.data, box = $("text"); box.innerHTML = ""; spansEl = new Array(d.pieces.length);
+  const frag = document.createDocumentFragment();
+  const starts = new Map(d.spans.map(([a, b], k) => [a, k]));
+  for (let i = 0; i < d.pieces.length; i++) {
+    if (i === d.think_end) { const t = document.createElement("span"); t.className = "think-end"; t.textContent = "</think> — answer"; frag.appendChild(t); }
+    if (starts.has(i) && i !== d.think_end) {
+      const k = starts.get(i), b = document.createElement("span"); b.className = "para"; b.dataset.k = k; frag.appendChild(b);
+    }
+    const sp = document.createElement("span"); sp.className = "t"; sp.dataset.i = i; sp.textContent = d.pieces[i];
+    spansEl[i] = sp; frag.appendChild(sp);
+  }
+  box.appendChild(frag);
+  paintText();
+}
+function paintText() {
+  const d = state.data; if (!d) return;
+  const s = state.colorby, v = values(s), mx = state.cmax;
+  const diffMode = state.diff && s !== "base";
+  const heat = css("--heat"), neg = css("--heat-neg");
+  for (let i = 0; i < spansEl.length; i++) {
+    const x = v[i], a = Math.min(1, Math.abs(x) / mx) * 0.75;
+    spansEl[i].style.background = a < 0.02 ? "" : `rgba(${diffMode && x > 0 ? neg : heat},${a.toFixed(3)})`;
+  }
+  const S = state.item.summary[s] || {}, cuts = new Map((d.forced[s] || []).map(c => [c.cut, c]));
+  const vv = values(s);
+  for (const el of $("text").querySelectorAll(".para")) {
+    const k = +el.dataset.k, [a, b] = d.spans[k], c = cuts.get(b);
+    el.innerHTML = `¶${k + 1} ${fmt(mean(vv, a, b))}` + (c ? " " + forcedMark(c.right.filter(Boolean).length, c.right.length) : "") +
+      (S.settled === b ? " ▼settled" : "");
+    el.title = c ? "Forced answers at the end of this paragraph:\n" + c.answers.map(t => "… " + t.slice(-160)).join("\n---\n") : "";
+    el.onclick = () => setSel(a, b);
+  }
+  $("cmax-v").textContent = mx;
+}
+$("text").addEventListener("mouseover", (e) => {
+  const t = e.target.closest("span.t"); if (!t || !state.data) return;
+  const i = +t.dataset.i, s = state.colorby, d = state.data, sc = d.scorers[s];
+  let html = `<b>token ${i}</b> <code>${escapeHtml(JSON.stringify(d.pieces[i]).slice(1, -1))}</code> under <b>${SHORT[s]}</b><br>
+    entropy ${fmt(sc.H[i])} bits · surprisal ${fmt(-sc.lp[i])} bits (p=${fmt(Math.pow(2, sc.lp[i]), 3)}) · rank ${sc.rk[i]} · varentropy ${fmt(sc.V[i])}<br>`;
+  html += "top 5: " + sc.ti[i].map((id, k) => `<code>${escapeHtml(JSON.stringify(d.vocab[id] ?? "?").slice(1, -1))}</code> ${fmt(Math.pow(2, sc.tp[i][k]), 2)}`).join(" ");
+  for (const o of state.scorers) if (o !== s) html += `<br>${SHORT[o]}: H ${fmt(d.scorers[o].H[i])}, surprisal ${fmt(-d.scorers[o].lp[i])}`;
+  showTip(html, e);
+});
+$("text").addEventListener("mousemove", (e) => { if (tip.style.display === "block" && e.target.closest("span.t")) { tip.style.left = (e.clientX + 14) + "px"; tip.style.top = (e.clientY + 14) + "px"; } });
+$("text").addEventListener("mouseleave", hideTip);
+document.addEventListener("selectionchange", () => {
+  const sel = getSelection(); if (!sel.rangeCount || sel.isCollapsed || !state.data) return;
+  const r = sel.getRangeAt(0); if (!$("text").contains(r.commonAncestorContainer)) return;
+  const tok = (node) => { let el = node.nodeType === 1 ? node : node.parentElement; return el && el.closest ? el.closest("span.t") : null; };
+  let a = tok(r.startContainer), b = tok(r.endContainer);
+  if (!a) a = $("text").querySelector("span.t"); if (!b) return;
+  clearTimeout(window._selT);
+  window._selT = setTimeout(() => setSel(Math.min(+a.dataset.i, +b.dataset.i), Math.max(+a.dataset.i, +b.dataset.i) + 1, true), 120);
+});
+function scrollToToken(i) { const el = spansEl[i]; if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.animate([{ outline: "2px solid var(--sel-line)" }, { outline: "0" }], 1200); } }
+
+// ---------- selection
+let prevSel = null;
+function setSel(a, b, fromText) {
+  state.sel = [a, b];
+  if (prevSel) for (let i = prevSel[0]; i < prevSel[1]; i++) spansEl[i] && spansEl[i].classList.remove("insel");
+  for (let i = a; i < b; i++) spansEl[i] && spansEl[i].classList.add("insel");
+  prevSel = [a, b];
+  if (!fromText) scrollToToken(a);
+  draw(); renderSel();
+}
+function median(arr) { const s = Array.from(arr).sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : NaN; }
+function renderSel() {
+  const d = state.data; if (!d || !state.sel) return;
+  const [a, b] = state.sel, n = b - a, te = d.think_end;
+  const ka = d.spans.findIndex(([x, y]) => a >= x && a < y), kb = d.spans.findIndex(([x, y]) => b - 1 >= x && b - 1 < y);
+  $("sel-label").textContent = `tokens ${a}–${b - 1} (${n}) · ¶${ka + 1}${kb !== ka ? "–¶" + (kb + 1) : ""}` +
+    (a >= te ? " · answer" : b > te ? " · crosses </think>" : " · thinking");
+  let rows = "";
+  for (const s of state.scorers) {
+    const sc = d.scorers[s], H = sc.H.slice(a, b), S = sc.lp.slice(a, b).map(x => -x), V = sc.V.slice(a, b);
+    const sum = (v) => v.reduce((x, y) => x + y, 0);
+    const thinkH = mean(sc.H, 0, te), thinkS = -mean(sc.lp, 0, te);
+    const restH = (sum(sc.H.slice(0, te)) - sum(sc.H.slice(Math.min(a, te), Math.min(b, te)))) / Math.max(1, te - Math.max(0, Math.min(b, te) - Math.min(a, te)));
+    rows += `<tr><td><span class="sw" style="background:${color(s)}"></span> ${NAMES[s] || s}</td>
+      <td>${fmt(sum(H) / n)}</td><td>${fmt(median(H))}</td><td>${fmt(Math.max(...H))}</td><td>${fmt(H.filter(x => x > 1).length / n * 100, 0)}%</td>
+      <td>${fmt(sum(S) / n)}</td><td>${fmt(sum(S), 0)}</td><td>${fmt(sum(V) / n)}</td>
+      <td>${fmt(thinkH)}</td><td>${fmt(restH)}</td><td>${fmt(sum(H) / n / thinkH, 2)}×</td></tr>`;
+  }
+  $("sel-stats").innerHTML = `<table class="stats"><tr><th>scorer</th><th>mean H</th><th>median H</th><th>max H</th><th>tokens H&gt;1</th>
+    <th>mean surprisal</th><th>total surprisal</th><th>mean varentropy</th><th>thinking mean H</th><th>rest of thinking H</th><th>sel / thinking</th></tr>${rows}</table>
+    <div class="hint" style="margin-top:4px">Bits. H = entropy of the scorer's full next-token distribution at temperature 1; surprisal = −log₂ p of the token actually written; total surprisal = information content of the span under that scorer.</div>`;
+}
+
+// ---------- controls
+$("metric").onchange = (e) => { state.metric = e.target.value; $("cmax").value = state.metric === "R" ? 12 : state.metric === "V" ? 8 : 4; state.cmax = +$("cmax").value; draw(); paintText(); };
+$("smooth").oninput = (e) => { state.smooth = +e.target.value; $("smooth-v").textContent = state.smooth; draw(); };
+$("smooth-v").textContent = state.smooth;
+$("diff").onchange = (e) => { state.diff = e.target.checked; draw(); paintText(); };
+$("colorby").onchange = (e) => { state.colorby = e.target.value; paintText(); };
+$("cmax").oninput = (e) => { state.cmax = +e.target.value; paintText(); };
+$("qtoggle").onclick = () => { $("qtext").classList.toggle("open"); };
+$("theme").onchange = (e) => { e.target.value ? document.documentElement.dataset.theme = e.target.value : delete document.documentElement.dataset.theme;
+  draw(); paintText(); renderFilters(); renderList(); renderAgg(); };
+addEventListener("resize", () => { draw(); renderAgg(); });
+$("tab-trace").onclick = () => { $("tab-trace").classList.add("on"); $("tab-agg").classList.remove("on"); $("main-trace").hidden = false; $("main-agg").hidden = true; draw(); };
+$("tab-agg").onclick = () => { $("tab-agg").classList.add("on"); $("tab-trace").classList.remove("on"); $("main-trace").hidden = true; $("main-agg").hidden = false; renderAgg(); };
+
+// ---------- aggregate (from the per-paragraph summaries in the index)
+const pairs = [];
+for (const it of IDX.items) for (const s in it.summary) { const p = it.trace + ":" + s; if (!pairs.includes(p)) pairs.push(p); }
+pairs.sort();
+for (const p of pairs) $("a-pair").add(new Option(p.replace(":", " traces, scored by ").replace("pilot_trace", "pilot"), p));
+$("a-pair").onchange = $("a-metric").onchange = $("a-norm").onchange = $("a-by").onchange = () => renderAgg();
+const SET_COLOR = { gsm8k: "--set-gsm8k", math500: "--set-math500", gpqa: "--set-gpqa" };
+function aggData(pair, bySet) {
+  const [trace, scorer] = pair.split(":"), m = +$("a-metric").value, rel = $("a-norm").checked;
+  const out = {};
+  for (const [set] of SETS) out[set] = { around: {}, byForced: { right: [], half: [], wrong: [] }, bins: Array.from({ length: 10 }, () => []) };
+  for (const it of IDX.items) {
+    if (it.trace !== trace || !it.summary[scorer]) continue;
+    const q = IDX.questions[it.qid]; if (!state.sets.has(q.source)) continue;
+    const key = bySet ? q.source : "gsm8k";      // pooled: everything into one bucket
+    const S = it.summary[scorer], paras = S.paras.filter(p => p[0] < it.think_end);
+    if (!paras.length) continue;
+    const base = rel ? paras.reduce((x, p) => x + p[m] * (p[1] - p[0]), 0) / paras.reduce((x, p) => x + p[1] - p[0], 0) : 1;
+    const val = (p) => p[m] / base, o = out[key];
+    const cuts = new Map(S.cuts.map(c => [c[0], c]));
+    const sk = S.settled != null ? paras.findIndex(p => p[1] === S.settled) : -1;
+    paras.forEach((p, k) => {
+      if (sk >= 0) { const off = k - sk; if (off >= -15 && off <= 15) (o.around[off] = o.around[off] || []).push(val(p)); }
+      const c = cuts.get(p[1]);
+      if (c) (c[1] === c[2] ? o.byForced.right : c[1] === 0 ? o.byForced.wrong : o.byForced.half).push(val(p));
+      o.bins[Math.min(9, Math.floor((p[0] + p[1]) / 2 / it.think_end * 10))].push(val(p));
+    });
+  }
+  return out;
+}
+const avg = (v) => v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN;
+function lineChart(cvId, xs, seriesList, xlabel, hoverFmt) {
+  const cv = $(cvId), [g, W, H] = setupCanvas(cv);
+  const l = 44, r = 12, t = 10, b = 30;
+  const all = seriesList.flatMap(s => s.ys.filter(isFinite));
+  let lo = Math.min(...all), hi = Math.max(...all); if (!all.length) { lo = 0; hi = 1; }
+  const pad = (hi - lo) * 0.08 || 0.1; lo -= pad; hi += pad;
+  const X = (k) => l + k / Math.max(1, xs.length - 1) * (W - l - r), Y = (v) => t + (H - t - b) * (1 - (v - lo) / (hi - lo));
+  g.font = "11px system-ui, sans-serif"; g.textBaseline = "middle";
+  for (const tk of niceTicks(lo, hi)) { g.strokeStyle = css("--grid"); g.beginPath(); g.moveTo(l, Y(tk) + .5); g.lineTo(W - r, Y(tk) + .5); g.stroke();
+    g.fillStyle = css("--text-secondary"); g.textAlign = "right"; g.fillText(fmt(tk, 2), l - 6, Y(tk)); }
+  g.textAlign = "center"; const every = Math.ceil(xs.length / 16);
+  xs.forEach((x, k) => { if (k % every === 0) g.fillText(x, X(k), H - 18); });
+  g.fillText(xlabel, (l + W - r) / 2, H - 5);
+  for (const s of seriesList) {
+    g.strokeStyle = s.color; g.lineWidth = 2; g.beginPath(); let on = false;
+    s.ys.forEach((y, k) => { if (!isFinite(y)) { on = false; return; } on ? g.lineTo(X(k), Y(y)) : g.moveTo(X(k), Y(y)); on = true; }); g.stroke();
+    s.ys.forEach((y, k) => { if (isFinite(y)) { g.beginPath(); g.arc(X(k), Y(y), 3, 0, 7); g.fillStyle = s.color; g.fill(); } });
+  }
+  // direct labels at each line's last point, nudged apart, in text ink
+  const ends = seriesList.map(s => { let k = s.ys.length - 1; while (k >= 0 && !isFinite(s.ys[k])) k--; return k >= 0 ? { s, k, y: Y(s.ys[k]) } : null; }).filter(Boolean).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
+  g.textAlign = "left"; g.fillStyle = css("--text-primary");
+  for (const e of ends) { const x = Math.min(X(e.k) + 6, W - r - g.measureText(e.s.label).width); g.fillText(e.s.label, x, e.y - (X(e.k) + 6 > W - r - 40 ? 10 : 0)); }
+  cv.onmousemove = (e) => { const rc = cv.getBoundingClientRect(), k = Math.round((e.clientX - rc.left - l) / (W - l - r) * (xs.length - 1));
+    if (k < 0 || k >= xs.length) return hideTip(); showTip(hoverFmt(k), e); };
+  cv.onmouseleave = hideTip;
+}
+function barChart(cvId, groups, cats, hoverFmt) {
+  const cv = $(cvId), [g, W, H] = setupCanvas(cv);
+  const l = 44, r = 12, t = 10, b = 30;
+  const all = groups.flatMap(gr => gr.vals.filter(isFinite)), hi = (Math.max(0, ...all) || 1) * 1.1;
+  const Y = (v) => t + (H - t - b) * (1 - v / hi), gw = (W - l - r) / cats.length, bw = Math.min(28, (gw - 16) / groups.length - 2);
+  g.font = "11px system-ui, sans-serif"; g.textBaseline = "middle";
+  for (const tk of niceTicks(0, hi)) { g.strokeStyle = css("--grid"); g.beginPath(); g.moveTo(l, Y(tk) + .5); g.lineTo(W - r, Y(tk) + .5); g.stroke();
+    g.fillStyle = css("--text-secondary"); g.textAlign = "right"; g.fillText(fmt(tk, 2), l - 6, Y(tk)); }
+  const hits = [];
+  cats.forEach((c, ci) => {
+    const cx = l + gw * ci + gw / 2, x0 = cx - (groups.length * (bw + 2)) / 2;
+    g.fillStyle = css("--text-secondary"); g.textAlign = "center"; g.fillText(c, cx, H - 12);
+    groups.forEach((gr, gi) => { const v = gr.vals[ci]; if (!isFinite(v)) return; const x = x0 + gi * (bw + 2);
+      g.fillStyle = gr.color; g.beginPath(); g.roundRect(x, Y(v), bw, Y(0) - Y(v), [4, 4, 0, 0]); g.fill(); hits.push([x, x + bw, ci, gi]); });
+  });
+  cv.onmousemove = (e) => { const x = e.clientX - cv.getBoundingClientRect().left, h = hits.find(([a, b]) => x >= a - 2 && x <= b + 2);
+    h ? showTip(hoverFmt(h[2], h[3]), e) : hideTip(); };
+  cv.onmouseleave = hideTip;
+}
+function renderAgg() {
+  if ($("main-agg").hidden || !pairs.length) return;
+  const bySet = $("a-by").value === "set";
+  $("a-pair-l").hidden = !bySet;
+  // groups: [key, label, colour, data]
+  let groups;
+  if (bySet) {
+    const D = aggData($("a-pair").value, true);
+    groups = SETS.filter(([k]) => state.sets.has(k)).map(([k, n]) => [k, n, css(SET_COLOR[k]), D[k]]);
+  } else {
+    groups = IDX.traces.filter(s => pairs.includes("base:" + s)).map(s => [s, "base traces · " + SHORT[s], color(s), aggData("base:" + s, false).gsm8k]);
+  }
+  const key = (g) => `<span class="sw" style="background:${g[2]}"></span> ${g[1]}`;
+  const offs = Array.from({ length: 31 }, (_, k) => k - 15);
+  lineChart("agg1", offs.map(String), groups.map(g => ({ label: g[1], color: g[2], ys: offs.map(o => (g[3].around[o] || []).length >= 3 ? avg(g[3].around[o]) : NaN) })),
+    "paragraphs from the settled point (0 = the paragraph it ends)",
+    (i) => `offset ${offs[i]}<br>` + groups.map(g => `${key(g)}: ${fmt(avg(g[3].around[offs[i]] || []))} (n=${(g[3].around[offs[i]] || []).length})`).join("<br>"));
+  $("agg1-n").innerHTML = groups.map(key).join(" &nbsp; ") + " · points with fewer than 3 paragraphs hidden" +
+    (bySet ? "" : " · settled point is each scorer's own (its forced answers on the base trace)");
+  const cats = [["right", "✓ right twice"], ["half", "½ once"], ["wrong", "✗ wrong"]];
+  barChart("agg2", groups.map(g => ({ color: g[2], vals: cats.map(([c]) => avg(g[3].byForced[c])) })), cats.map(c => c[1]),
+    (ci, gi) => `${key(groups[gi])} · ${cats[ci][1]}: ${fmt(avg(groups[gi][3].byForced[cats[ci][0]]))} (n=${groups[gi][3].byForced[cats[ci][0]].length} paragraphs)`);
+  $("agg2-n").innerHTML = groups.map(key).join(" &nbsp; ");
+  const bins = Array.from({ length: 10 }, (_, k) => `${k * 10}–${k * 10 + 10}%`);
+  lineChart("agg3", bins, groups.map(g => ({ label: g[1], color: g[2], ys: g[3].bins.map(v => v.length ? avg(v) : NaN) })), "position in the thinking",
+    (i) => bins[i] + "<br>" + groups.map(g => `${key(g)}: ${fmt(avg(g[3].bins[i]))} (n=${g[3].bins[i].length})`).join("<br>"));
+}
+
+renderFilters(); renderList();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+=== job start Tue Nov 17 02:46:43 PM CET 2026 on gpu20
+NVIDIA H200, 143771 MiB, 610.43.02
+/usr/bin/bwrap
+Python 3.11.13
+filer:/volume  1.1P  236T  844T  22% /mnt/project
+=== probe script exit 0 Tue Nov 17 02:57:13 PM CET 2026
