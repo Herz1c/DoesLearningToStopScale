@@ -1,0 +1,2 @@
+judge timing:  1 workers, 24 programs x 3 tests:    2.4 s total,  0.03 s per test, 24/24 passed 
+judge timing:  2 workers, 24 programs x 3 tests:    1.4 s total,  0.04 s per test, 24/24 passed 

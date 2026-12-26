@@ -1,0 +1,54 @@
+
+73 wrong replies, used 1.4 times each; right ones (domain, a): {('code', 2.0): 63, ('tool', 1.0): 38, ('math', 1.0): 107, ('choice', 1.0): 71, ('constraint', 1.0): 21}
+400 replies, 1.37M tokens, 50 steps, arm v1_direct, a 1.0, pinned close
+step 1/50 loss 0.0238 norm 0.126 | target kl 0.0666 0.0149 0.0191 0.0131 0.0133 0.0000 | learned 60% 58% 69% 75% 78% nan% | wrong replies: kl to base 0.1331 | 1 min, ~42 left, 905 tokens/s
+step 2/50 loss 0.0164 norm 0.138 | target kl 0.0393 0.0189 0.0121 0.0122 0.0000 0.0000 | learned 55% 41% 75% 74% nan% nan% | wrong replies: kl to base 0.0147 | 1 min, ~35 left, 962 tokens/s
+step 3/50 loss 0.0242 norm 0.116 | target kl 0.0605 0.0176 0.0520 0.0000 0.0000 0.0000 | learned 50% 47% 82% nan% nan% nan% | wrong replies: kl to base 0.0346 | 2 min, ~26 left, 1054 tokens/s
+step 4/50 loss 0.0141 norm 0.090 | target kl 0.0664 0.0267 0.0373 0.0000 0.0000 0.0000 | learned 75% 61% 84% nan% nan% nan% | wrong replies: kl to base 0.0097 | 2 min, ~25 left, 1053 tokens/s
+step 5/50 loss 0.0209 norm 0.100 | target kl 0.0722 0.0218 0.0231 0.0000 0.0000 0.0000 | learned 75% 65% 69% nan% nan% nan% | wrong replies: kl to base 0.0299 | 2 min, ~21 left, 1106 tokens/s
+step 6/50 loss 0.0179 norm 0.080 | target kl 0.0428 0.0243 0.0165 0.0278 0.0000 0.0000 | learned 61% 66% 70% 62% nan% nan% | wrong replies: kl to base 0.0273 | 3 min, ~21 left, 1136 tokens/s
+step 7/50 loss 0.0139 norm 0.088 | target kl 0.0576 0.0347 0.0000 0.0000 0.0000 0.0000 | learned 72% 78% nan% nan% nan% nan% | wrong replies: kl to base 0.0063 | 3 min, ~19 left, 1154 tokens/s
+step 8/50 loss 0.0234 norm 0.076 | target kl 0.0964 0.0780 0.0000 0.0000 0.0000 0.0000 | learned 56% 66% nan% nan% nan% nan% | wrong replies: kl to base 0.0049 | 3 min, ~18 left, 1163 tokens/s
+step 9/50 loss 0.0211 norm 0.100 | target kl 0.0404 0.0260 0.0187 0.0000 0.0000 0.0000 | learned 57% 65% 30% nan% nan% nan% | wrong replies: kl to base 0.0149 | 4 min, ~16 left, 1194 tokens/s
+step 10/50 loss 0.0199 norm 0.122 | target kl 0.0411 0.0243 0.0000 0.0000 0.0000 0.0000 | learned 58% 63% nan% nan% nan% nan% | wrong replies: kl to base 0.0268 | 4 min, ~15 left, 1209 tokens/s
+step 11/50 loss 0.0150 norm 0.082 | target kl 0.0412 0.0230 0.0192 0.0223 0.0000 0.0000 | learned 61% 56% 48% 51% nan% nan% | wrong replies: kl to base 0.0191 | 4 min, ~14 left, 1219 tokens/s
+step 12/50 loss 0.0183 norm 0.109 | target kl 0.0542 0.0267 0.1745 0.0000 0.0000 0.0000 | learned 43% 60% 84% nan% nan% nan% | wrong replies: kl to base 0.0237 | 4 min, ~13 left, 1229 tokens/s
+step 13/50 loss 0.0187 norm 0.078 | target kl 0.0728 0.0163 0.0265 0.0311 0.0000 0.0000 | learned 57% 40% 21% 27% nan% nan% | wrong replies: kl to base 0.0093 | 5 min, ~13 left, 1212 tokens/s
+step 14/50 loss 0.0221 norm 0.170 | target kl 0.0597 0.0000 0.0000 0.0000 0.0000 0.0000 | learned 43% nan% nan% nan% nan% nan% | wrong replies: kl to base 0.0186 | 5 min, ~12 left, 1215 tokens/s
+step 15/50 loss 0.0111 norm 0.052 | target kl 0.0450 0.0337 0.0129 0.0155 0.0000 0.0000 | learned 64% 69% 50% 55% nan% nan% | wrong replies: kl to base 0.0084 | 5 min, ~12 left, 1231 tokens/s
+step 16/50 loss 0.0085 norm 0.066 | target kl 0.0393 0.0204 0.0174 0.0214 0.0000 0.0000 | learned 75% 72% 77% 81% nan% nan% | wrong replies: kl to base 0.0083 | 6 min, ~12 left, 1232 tokens/s
+step 17/50 loss 0.0206 norm 0.089 | target kl 0.0676 0.0251 0.0260 0.0000 0.0000 0.0000 | learned 55% 48% 71% nan% nan% nan% | wrong replies: kl to base 0.0119 | 6 min, ~11 left, 1239 tokens/s
+step 18/50 loss 0.0126 norm 0.070 | target kl 0.0594 0.0313 0.0185 0.0000 0.0000 0.0000 | learned 72% 74% 76% nan% nan% nan% | wrong replies: kl to base 0.0324 | 6 min, ~11 left, 1251 tokens/s
+step 19/50 loss 0.0181 norm 0.063 | target kl 0.0461 0.0150 0.0208 0.0812 0.0000 0.0000 | learned 66% 65% 67% 57% nan% nan% | wrong replies: kl to base 0.0133 | 6 min, ~10 left, 1261 tokens/s
+step 20/50 loss 0.0178 norm 0.079 | target kl 0.0914 0.0186 0.0167 0.0135 0.0000 0.0000 | learned 61% 64% 60% 51% nan% nan% | wrong replies: kl to base 0.0098 | 7 min, ~10 left, 1253 tokens/s
+step 21/50 loss 0.0192 norm 0.085 | target kl 0.0628 0.0267 0.0142 0.0000 0.0000 0.0000 | learned 63% 79% 81% nan% nan% nan% | wrong replies: kl to base 0.0123 | 7 min, ~10 left, 1266 tokens/s
+step 22/50 loss 0.0134 norm 0.088 | target kl 0.0432 0.0248 0.0143 0.0000 0.0000 0.0000 | learned 68% 66% 68% nan% nan% nan% | wrong replies: kl to base 0.0141 | 7 min, ~9 left, 1271 tokens/s
+step 23/50 loss 0.0098 norm 0.067 | target kl 0.0445 0.0248 0.0590 0.0000 0.0000 0.0000 | learned 75% 79% 78% nan% nan% nan% | wrong replies: kl to base 0.0068 | 7 min, ~8 left, 1284 tokens/s
+step 24/50 loss 0.0139 norm 0.077 | target kl 0.0506 0.0279 0.0134 0.0233 0.0000 0.0000 | learned 78% 77% 59% 59% nan% nan% | wrong replies: kl to base 0.0313 | 8 min, ~8 left, 1282 tokens/s
+step 25/50 loss 0.0080 norm 0.064 | target kl 0.0665 0.0215 0.0298 0.0119 0.0000 0.0000 | learned 78% 83% 90% 87% nan% nan% | wrong replies: kl to base 0.0064 | 8 min, ~8 left, 1250 tokens/s
+step 26/50 loss 0.0112 norm 0.047 | target kl 0.0438 0.0257 0.0118 0.0138 0.0000 0.0000 | learned 67% 70% 57% 74% nan% nan% | wrong replies: kl to base 0.0078 | 9 min, ~8 left, 1247 tokens/s
+step 27/50 loss 0.0145 norm 0.086 | target kl 0.0618 0.0209 0.0142 0.1347 0.0000 0.0000 | learned 67% 70% 71% 79% nan% nan% | wrong replies: kl to base 0.0081 | 10 min, ~8 left, 1221 tokens/s
+step 28/50 loss 0.0096 norm 0.084 | target kl 0.0449 0.0181 0.0141 0.0430 0.0000 0.0000 | learned 73% 67% 63% 78% nan% nan% | wrong replies: kl to base 0.0043 | 11 min, ~8 left, 1194 tokens/s
+step 29/50 loss 0.0264 norm 0.097 | target kl 0.0593 0.0225 0.0342 0.0000 0.0000 0.0000 | learned 61% 68% 83% nan% nan% nan% | wrong replies: kl to base 0.0177 | 11 min, ~8 left, 1202 tokens/s
+step 30/50 loss 0.0108 norm 0.061 | target kl 0.0353 0.0146 0.0151 0.0108 0.0000 0.0000 | learned 72% 71% 62% 69% nan% nan% | wrong replies: kl to base 0.0066 | 11 min, ~8 left, 1200 tokens/s
+step 31/50 loss 0.0227 norm 0.120 | target kl 0.0839 0.0153 0.0363 0.0000 0.0000 0.0000 | learned 72% 63% 83% nan% nan% nan% | wrong replies: kl to base 0.0161 | 12 min, ~7 left, 1204 tokens/s
+step 32/50 loss 0.0093 norm 0.057 | target kl 0.0428 0.0172 0.0234 0.0261 0.0000 0.0000 | learned 72% 67% 57% 62% nan% nan% | wrong replies: kl to base 0.0046 | 12 min, ~7 left, 1189 tokens/s
+step 33/50 loss 0.0262 norm 0.192 | target kl 0.0779 0.0000 0.0000 0.0000 0.0000 0.0000 | learned 56% nan% nan% nan% nan% nan% | wrong replies: kl to base 0.0165 | 12 min, ~6 left, 1190 tokens/s
+step 34/50 loss 0.0118 norm 0.054 | target kl 0.0380 0.0195 0.0399 0.0159 0.0000 0.0000 | learned 71% 73% 70% 81% nan% nan% | wrong replies: kl to base 0.0323 | 13 min, ~6 left, 1188 tokens/s
+step 35/50 loss 0.0155 norm 0.083 | target kl 0.0634 0.0279 0.0221 0.0202 0.0000 0.0000 | learned 64% 68% 57% 78% nan% nan% | wrong replies: kl to base 0.0141 | 13 min, ~6 left, 1195 tokens/s
+step 36/50 loss 0.0100 norm 0.052 | target kl 0.0666 0.0194 0.0300 0.0000 0.0000 0.0000 | learned 55% 72% 75% nan% nan% nan% | wrong replies: kl to base 0.0037 | 14 min, ~5 left, 1184 tokens/s
+step 37/50 loss 0.0157 norm 0.111 | target kl 0.0609 0.0226 0.0000 0.0000 0.0000 0.0000 | learned 71% 79% nan% nan% nan% nan% | wrong replies: kl to base 0.0230 | 14 min, ~5 left, 1189 tokens/s
+step 38/50 loss 0.0132 norm 0.063 | target kl 0.0605 0.0115 0.0253 0.0000 0.0000 0.0000 | learned 60% 77% 79% nan% nan% nan% | wrong replies: kl to base 0.0039 | 15 min, ~5 left, 1188 tokens/s
+step 39/50 loss 0.0098 norm 0.066 | target kl 0.0402 0.0224 0.0000 0.0000 0.0000 0.0000 | learned 77% 79% nan% nan% nan% nan% | wrong replies: kl to base 0.0072 | 15 min, ~4 left, 1196 tokens/s
+step 40/50 loss 0.0092 norm 0.103 | target kl 0.0417 0.0150 0.0194 0.0000 0.0000 0.0000 | learned 68% 69% 73% nan% nan% nan% | wrong replies: kl to base 0.0073 | 15 min, ~4 left, 1200 tokens/s
+step 41/50 loss 0.0080 norm 0.036 | target kl 0.0466 0.0150 0.0147 0.0199 0.0000 0.0000 | learned 71% 71% 68% 67% nan% nan% | wrong replies: kl to base 0.0031 | 16 min, ~3 left, 1193 tokens/s
+step 42/50 loss 0.0096 norm 0.104 | target kl 0.0293 0.0108 0.0062 0.0146 0.0000 0.0000 | learned 71% 75% 76% 88% nan% nan% | wrong replies: kl to base 0.0238 | 16 min, ~3 left, 1188 tokens/s
+step 43/50 loss 0.0095 norm 0.057 | target kl 0.0420 0.0216 0.0374 0.0000 0.0000 0.0000 | learned 69% 65% 76% nan% nan% nan% | wrong replies: kl to base 0.0057 | 17 min, ~3 left, 1194 tokens/s
+step 44/50 loss 0.0169 norm 0.069 | target kl 0.0580 0.0221 0.0248 0.0000 0.0000 0.0000 | learned 70% 69% 73% nan% nan% nan% | wrong replies: kl to base 0.0157 | 17 min, ~2 left, 1198 tokens/s
+step 45/50 loss 0.0088 norm 0.272 | target kl 0.0548 0.0217 0.0236 0.0083 0.0149 0.0000 | learned 64% 67% 71% 61% 70% nan% | wrong replies: kl to base 0.0051 | 18 min, ~2 left, 1183 tokens/s
+step 46/50 loss 0.0160 norm 0.107 | target kl 0.0457 0.0213 0.0382 0.0872 0.0000 0.0000 | learned 71% 73% 73% 81% nan% nan% | wrong replies: kl to base 0.0278 | 18 min, ~2 left, 1186 tokens/s
+step 47/50 loss 0.0104 norm 0.075 | target kl 0.0357 0.0124 0.0256 0.0000 0.0000 0.0000 | learned 72% 77% 85% nan% nan% nan% | wrong replies: kl to base 0.0113 | 18 min, ~1 left, 1192 tokens/s
+step 48/50 loss 0.0090 norm 0.049 | target kl 0.0429 0.0172 0.0172 0.0263 0.0000 0.0000 | learned 74% 71% 74% 76% nan% nan% | wrong replies: kl to base 0.0155 | 19 min, ~1 left, 1190 tokens/s
+step 49/50 loss 0.0061 norm 0.037 | target kl 0.0323 0.0165 0.0152 0.0000 0.0000 0.0000 | learned 76% 77% 86% nan% nan% nan% | wrong replies: kl to base 0.0142 | 19 min, ~0 left, 1195 tokens/s
+step 50/50 loss 0.0103 norm 0.080 | target kl 0.0534 0.0162 0.0255 0.0000 0.0000 0.0000 | learned 80% 78% 80% nan% nan% nan% | wrong replies: kl to base 0.0097 | 19 min, ~0 left, 1198 tokens/s
+all completed

@@ -506,5 +506,7 @@ Later rounds, with the plan of each in `rounds/<round>/PLAN.md`:
 - **Final comparison** (r12, r13): `verdict.py --rounds r12,r13`, which also applies the written rules.
 - **Long questions** (long1, long2): `long_test.py prepare --round long1`, then `long2`, then `long_test.py report`. The commands are at the top of the script; the output is in `rounds/long2/result.txt`.
 
+**Without the raw output:** `rounds/replies.csv` has one row per scored reply of every round and of the stored base draws, with lengths and grading but no text (`export_replies.py` writes it). The accuracy and token numbers of section 7 can be recomputed from it. Training logs and the token scores of stage 0c are in `rounds/distill/`.
+
 Run from the repository root. These only read `runs/stop_v3`:
-`slope.py` (section 1), `markers.py` (2.2), `headroom.py` and `decomp.py` (2.4), `noise.py` (2.7), `mine.py` (section 4). `weight_delta.py` and `st.py` fetch public weights for section 3. The ratio in 2.5 was computed from `experiments/long_reasoning/rl_reward.py`. Suffix share and closing probabilities come from the 14 December audit (`analysis/long_audit`, not in the repository).
+`slope.py` (section 1), `markers.py` (2.2), `headroom.py` and `decomp.py` (2.4), `noise.py` (2.7), `mine.py` (section 4). `weight_delta.py` and `st.py` fetch public weights for section 3. The ratio in 2.5 was computed from `experiments/long_reasoning/rl_reward.py`. Suffix share and closing probabilities come from the 14 December audit (`analysis/long_audit`).
