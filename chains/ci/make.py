@@ -29,7 +29,7 @@ def hybrid(folder):
     from transformers import AutoTokenizer, Qwen3_5ForCausalLM, Qwen3_5TextConfig
     torch.manual_seed(0)
     tiny = Qwen3_5ForCausalLM(Qwen3_5TextConfig(vocab_size=248320, hidden_size=64, intermediate_size=128, num_hidden_layers=4, num_attention_heads=2, num_key_value_heads=1, head_dim=32,
-                                                linear_num_key_heads=2, linear_num_value_heads=4, linear_key_head_dim=16, linear_value_head_dim=16, max_position_embeddings=262144,
+                                                linear_num_key_heads=2, linear_num_value_heads=4, linear_key_head_dim=32, linear_value_head_dim=32, max_position_embeddings=262144,
                                                 layer_types=["linear_attention"] * 3 + ["full_attention"], tie_word_embeddings=True,
                                                 rope_parameters={"rope_type": "default", "rope_theta": 10000000, "partial_rotary_factor": 0.25, "mrope_interleaved": True, "mrope_section": [2, 1, 1]}))
     tiny.to(torch.bfloat16).save_pretrained(folder)
