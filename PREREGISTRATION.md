@@ -523,3 +523,193 @@ The engine therefore gets 0.70 of a card with at least 130 GiB (0.55 from 90 GiB
 answers are generated at once instead of 128. These settings change only how fast the answers come. They do not
 change which questions, how many answers, the sampling, the rewards, the pairs, the updates or the rule. The
 training logs now record the trainer's peak memory.
+
+---
+
+## Does Settle hold on long reasoning? (Qwen3-4B)
+
+Written 2026-12-30, before any run described here. The commit that adds this section is its timestamp; the first
+job starts only after that commit is public. The text and the guesses at its end were drafted with Claude (Opus 5.6).
+
+### Purpose
+
+Our `decision` objective was modelled on Settle (arXiv 2609.38997) but differs from it: it averages the loss over
+positions where Settle sums it, it has no explicit "go on" term, and it labels a stable wrong answer "go on" where
+Settle labels it "stop". Its failure therefore says nothing certain about Settle. This study asks one question:
+
+**Does Settle's own objective, trained on questions that need fewer than 8,000 tokens, still shorten questions that
+need 8,000 to 32,000 without losing accuracy?**
+
+Settle's authors already show that its stop score is not only a clock: at equal token counts it separates settled
+from unsettled prefixes with an AUROC of 0.81 (elapsed time: 0.50), and among prefixes
+of 8,192 to 16,384 tokens, beyond the training length, it still reaches 0.68 [0.57, 0.78] (elapsed time again 0.50). That is on MATH-500, and each pair compares two different traces without
+controlling for the question. I found no result by length on questions that need long reasoning themselves, none for
+Settle trained on code, and none that compares prefixes of the same question.
+
+### Place among the registered plans
+
+- Candidates A and B are put on hold. They have not been run, and their text is not changed.
+- The rule for passing (−1.0 pp overall, −3.0 pp in every bucket) and the condition for going back to the 27B model
+  are not changed. **No verdict below opens the 27B model, the 300 validation questions or the reference sets.**
+- The 300 validation questions have now judged two rounds of adapters. They are not used here.
+
+### What had been seen
+
+- Everything listed in the sections above, including both pilot outcomes on 27B and 4B.
+- The published results of Settle, SkipStop, ConfSFT, StratEdit and "Delivered Sooner" (arXiv 2612.01699).
+- A simulation of the verdicts below, with assumed spreads and no model output.
+- **[CONFIRM OR CORRECT BEFORE COMMIT]** No new result from the test bed since amendment 2, no run of candidate A or B, and
+  no result of the 0.6B replication.
+
+Not seen: any adapter trained with Settle's objective by us, and any model on the new test questions.
+
+### Step 0: checks before training (no verdict on the method)
+
+1. **Where the model closes.** On the base model's existing calibration rollouts: the token before each natural
+   `</think>`, tabulated. Reported only.
+2. **Form of the forced answer.** At 500 paragraph ends of base chains, the short read-out is taken twice: after the
+   paragraph end as it stands, and with its final double newline replaced by the single newline the model itself
+   writes before `</think>`. The form that agrees more often with the chain's own final answer is used everywhere
+   below. If they differ by less than 2 points, the single newline is used. Reference answers play no part.
+3. **Replication of Settle.** Their setting: 50 mathematics questions of intermediate difficulty (base right in
+   25–75% of 20 rollouts), 20 rollouts each cut at 8,192 tokens, one seed. Test: MATH-500, 4 rollouts, temperature
+   0.6, top-p 0.95, cap 16,384. They report 39.9% fewer tokens and −0.50 pp in forced accuracy.
+   **Passes** at 30–50% fewer tokens and at least −2.0 pp. The questions come from our pools, not from theirs.
+   If it fails, the code is searched for faults; at most two repeats, each noted here. If none passes, the main study
+   is not run, and that is reported.
+
+### Data
+
+- **Training:** 500 questions, 2 rollouts each at temperature 1.0: mathematics 250, code 125, multiple choice 125.
+  Only questions whose two rollouts both close and stay below 8,192 tokens.
+- **Test:** 240 new questions, disjoint from every question used so far:
+
+  | Base thinking | Mathematics | Code | Multiple choice | Total |
+  | --- | ---: | ---: | ---: | ---: |
+  | < 2k | 20 | 20 | 20 | 60 |
+  | 2–8k | 20 | 20 | 20 | 60 |
+  | **8–32k** | 48 | 48 | 24 | **120** |
+
+- **Choice of test questions.** Candidates from the same pools in one fixed random order, 2 screening rollouts each. The
+  bucket is the mean thinking of these two. A question is kept if at least one of them is right. Screening rollouts are
+  used for nothing else. At most 1,500 candidates. Long multiple-choice places that stay empty are split between
+  mathematics and code. With fewer than 100 long questions the study stops and that is reported.
+- **Filter:** 8-gram overlap with the reference sets, the short benchmarks, all earlier questions, MATH-500 and AIME
+  2000–2023 (ConfSFT's training data).
+- The SHA-256 of the training and test lists is added here before the first training run.
+- **Not covered:** instructions and function calling (a short read-out does not define a settled answer there), and
+  anything above 32k tokens (this model's context is 40,960).
+
+### Labels
+
+Settle's rule. At up to 40 boundaries of a chain (paragraph ends, and sentence ends before "Wait", "But", "Alternatively",
+"Let me", "Hmm"; first after 32 tokens, at least 16 apart) an answer is forced. A boundary says **stop** if its answer
+and all later ones equal the answer forced at the chain's own end, otherwise **go on**. Right or wrong plays no part.
+
+- **Mathematics, multiple choice:** greedy, at most 16 tokens; equal by the grader's comparison, or the same letter.
+- **Code:** at most 12 boundaries, a greedy program of at most 2,048 tokens; equal if it passes exactly the same tests.
+
+Reported, with no part in the verdict: the accuracy of a fresh full answer at the first "stop" boundary against the
+chain's own answer, by domain and length.
+
+### Arms
+
+| Arm | What it is |
+| --- | --- |
+| Base | Qwen3-4B, 16 rollouts per test question |
+| **STATE** | Settle's objective on our training data, seeds 0, 1, 2; 8 rollouts each |
+| ConfSFT | the released ConfSFT-Qwen3-4B, not trained by us; 8 rollouts |
+| Fixed cap | base rollouts cut at a budget and made to answer (at most 2,048 tokens); no training |
+
+- **STATE:** stop weight 0.10, KL weight 0.20 (base to student), both summed over their positions; boundaries left out of
+  the KL. LoRA r 32, α 64, no dropout, on the attention projections. AdamW, learning rate 3e-4, no weight decay, gradient clip
+  1.0, one chain per pass, 8 accumulated, 3 epochs (375 updates). The last checkpoint is used. Nothing is tuned.
+- **Differences from the paper:** 500 questions × 2 instead of 50 × 20; code and multiple choice as well; only chains that
+  close; test at temperature 1.0 and cap 32,768, as in our earlier runs.
+- **Fixed cap:** one budget per bucket, set so that its mean number of generated tokens equals STATE's in that bucket. This
+  favours the cap, because it is told the bucket.
+
+### Measures
+
+- **Accuracy change:** mean over questions of (adapter − base), strict grade. A capped answer is wrong. For STATE the
+  three seeds are averaged within a question first.
+- **Saving:** 1 − mean generated tokens / the base's, **thinking and answer together**.
+- **Same-question stop signal:** on base chains of the long test questions, pairs of boundaries from two different rollouts of
+  the *same* question, both 8,192–32,768 tokens deep and at most 256 tokens apart, one settled and one not. AUROC of
+  log p(`</think>`), every question weighted equally. A clock alone gives about 0.50.
+- **Intervals:** bootstrap over questions, 10,000 draws, 95% two-sided.
+
+### Verdict (fixed now; 8–32k bucket, STATE)
+
+Checked in this order:
+
+1. **COLLAPSES:** accuracy change at or below −5.0 pp and its interval entirely below 0.
+2. **HOLDS:** the lower end of the interval is above −5.0 pp, the saving is at least 10%, and accuracy is higher than the fixed cap's
+   with an interval above 0.
+3. **SAFE, NO GAIN:** the lower end is above −5.0 pp, but the saving is below 10% or the cap is not beaten.
+4. **UNDECIDED:** anything else.
+
+If undecided, 120 more long questions are drawn by the same procedure and the verdict is read once more on all 240. There is no
+third look. It is then final, even if it is still undecided.
+
+| Verdict | What follows |
+| --- | --- |
+| HOLDS | STATE becomes the starting point for the method search on 4B |
+| COLLAPSES | true labels against shuffled labels and a trained clock, to find out why; registered separately first |
+| SAFE, NO GAIN | stop training alone is not the main method on long questions; shorter text is tried next |
+| UNDECIDED | reported as such; no method is chosen on this result |
+
+**What HOLDS does not mean.** It rules out a loss of 5 points, not of 3. By the simulation an adapter that truly loses 3 points
+is called HOLDS on accuracy in 22–38% of cases at the first look and 42–65% after the second. A harmless one gets there in 82–98% at the
+first look; one that truly loses 5 points in 3%, and in 5–6% after the second. The −3.0 pp rule remains a later, separate test.
+
+**Secondary, not part of the verdict:** the same-question signal (called present if its interval lies above 0.50), the two shorter
+buckets, single domains, ConfSFT, single seeds, second `</think>`, share of capped answers. Results by domain are
+exploratory: 48 questions cannot show a change of a few points.
+
+### Cost
+
+About 41 H200-hours by the job list in `chains/settle.py` (an earlier estimate was 70), and about 18 more if the extension is
+needed. These are estimates from a speed model, not measurements; repeats of the replication are not included.
+
+### Details fixed while writing the code (before any run)
+
+- Training rollouts use top-p 1.0, as in Settle; test and screening rollouts top-p 0.95, top-k 20, as in our earlier runs. Screening
+  has its own random seeds, so that its replies cannot return in the base arm.
+- Learning rate: rises over the first tenth of the updates, then falls linearly, as in Settle. Chains are cut at 8,192 tokens, prompt included.
+- Forced answers start with `**Final Answer**` and an open box (mathematics), `Final answer:` (multiple choice) or an open Python
+  code block (code).
+- A program that runs out of time on three tests counts as failing the rest.
+- Replication: a question gets 6 rollouts first, and the other 14 only if these are neither all right nor all wrong.
+- Candidates: 500 per domain. Empty long multiple-choice places: an odd one goes to mathematics.
+- Same-question signal: rollouts 1 to 8 of the base arm, at most 40 boundaries per chain (code 12). Fixed cap: all 16 base rollouts.
+- The fixed cap's budget limits the thinking; a chain whose thinking ends earlier keeps its own answer.
+
+### Guesses before any run
+
+| Quantity | Guess | Range I would not be surprised by |
+| --- | ---: | --- |
+| At least 90% of natural closings follow a single newline | 85% likely | |
+| The two read-out forms differ by 2 points or more | 40% likely | |
+| Replication passes within the three attempts | 80% likely | |
+| Replication: saving on MATH-500 | 37% | 28 to 46% |
+| STATE, < 2k: saving / accuracy | 35% / −0.5 pp | 20 to 50% / −3 to +2 |
+| STATE, 2–8k: saving / accuracy | 32% / −2 pp | 18 to 45% / −6 to +1 |
+| **STATE, 8–32k: saving** | **22%** | 8 to 38% |
+| **STATE, 8–32k: accuracy** | **−3 pp** | −8 to +1 |
+| STATE, 8–32k: saving in mathematics / code / multiple choice | 30 / 12 / 18% | |
+| Fixed cap at the same tokens, 8–32k: accuracy | −12 pp | −20 to −5 |
+| Same-question signal at 8–32k tokens | 0.62 | 0.53 to 0.70 |
+| ConfSFT, 8–32k: saving / accuracy | 12% / −1 pp | 3 to 22% / −4 to +2 |
+
+| Final verdict | Probability |
+| --- | ---: |
+| HOLDS | 40% |
+| COLLAPSES | 25% |
+| SAFE, NO GAIN | 12% |
+| UNDECIDED | 23% |
+
+Why not more optimistic: Settle loses 2.6 points on AMC23 and 3.7 on Minerva, saves only 13% on GPQA-Diamond, and its signal weakens
+with depth. Its gain of 3.8 points on OlympiadBench was measured with a cap of 16,384 tokens and may partly come from fewer capped
+answers; with 32,768 that help should be smaller. Why not more pessimistic: the signal does reach beyond the training length, and the known
+faults of our `decision` loss are not in this one.
