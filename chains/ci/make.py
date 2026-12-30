@@ -16,7 +16,7 @@ def model(folder):
     import torch
     from transformers import AutoTokenizer, Qwen3Config, Qwen3ForCausalLM
     torch.manual_seed(0)
-    tiny = Qwen3ForCausalLM(Qwen3Config(vocab_size=151936, hidden_size=32, intermediate_size=64, num_hidden_layers=2, head_dim=16, num_attention_heads=2,
+    tiny = Qwen3ForCausalLM(Qwen3Config(vocab_size=151936, hidden_size=64, intermediate_size=128, num_hidden_layers=2, head_dim=32, num_attention_heads=2,
                                         num_key_value_heads=1, max_position_embeddings=40960))
     tiny.lm_head.weight.data *= 20
     tiny.to(torch.bfloat16).save_pretrained(folder)
@@ -46,7 +46,9 @@ def inputs(sources):
     with (sources / "MedQA-USMLE-4-options/phrases_no_exclude_train.jsonl").open("w", encoding="utf-8") as stream:
         for step in ("step1", "step2&3"):
             for k in range(60):
-                stream.write(json.dumps({"question": words("mq" + step[4], k) + ": which one?", "options": {"A": "no", "B": "yes", "C": "never", "D": "both"}, "answer_idx": "B", "meta_info": step}) + "\n")
+                last = f"both {step[4]} {k}" if k % 2 else "both"          # half of them share a line with each other, as real ones do
+                options = {"A": f"no {k}" if k % 2 else "no", "B": f"yes {step[4]} {k}" if k % 2 else "yes", "C": "never", "D": last}
+                stream.write(json.dumps({"question": words("mq" + step[4], k) + ": which one?", "options": options, "answer_idx": "B", "meta_info": step}) + "\n")
     Path("data").mkdir(exist_ok=True)
     for name, count in (("long_cal_all", 40), ("long_full_all", 5)):
         with open(f"data/{name}.jsonl", "x", encoding="utf-8") as stream:

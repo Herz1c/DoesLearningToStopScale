@@ -967,3 +967,12 @@ These are orientation, not a calibration of the rule. A true loss of 5 points is
 **Tests:** light ones only, on a laptop, now with each case above that can be checked there. The training tests and the smoke run have **not** been run, and the study does not start without them.
 
 **Guess that changes:** the label gate stops the study 8%.
+
+### Amendment 5 (2026-12-30, no result of the study seen)
+
+Found by a run of the whole chain with a stand-in engine. It touches only the candidates of a second look (stage `more`).
+
+- **Candidates for the second look:** the last check of the second list refuses a question when 15% or more of its 8-grams occur in the first list taken as a whole. The candidates had only been cleared of twins,
+  half of the 8-grams shared with one single question. Stock phrases could thus have stopped a second look after its screening was paid for. With real MedQA questions, multiple choice alone would have stopped it in 3 to 6 of 100 draws;
+  mathematics and code were not measured. Now candidates over the 15% limit against all first-look candidates of their domain are left out when the candidates are drawn (20 of 500 for MedQA in that measurement).
+- The limit itself, the first test list, the training list, and every rule for the verdict are unchanged.

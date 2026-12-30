@@ -399,6 +399,15 @@ def test_lists():
         new = "Seven painters share nine brushes and three buckets of blue paint equally among all"
         kept = settle_lists.without_twins([{"prompt": user(t)} for t in (old, new, "Once more: " + new)])
         assert len(kept) == 2
+        # a second look: what every question of a kind says may be no twin of any one question and still be too much against all together
+        said = "Which of the following is the best next step in the care of this patient"
+        told = [{"id": str(k), "prompt": user(" ".join(f"sign{k}n{n}" for n in range(30)) + ". " + said)} for k in range(4)]
+        alone = {"id": "alone", "prompt": user(" ".join(f"other{n}" for n in range(30)))}
+        assert len(settle_lists.without_twins(told + [alone])) == 5 and settle_lists.clear_of(told[:2], told[2:] + [alone]) == [alone]
+        c.write_rows("first.jsonl", told[:2])
+        drop = settle_lists.overlap([Path("first.jsonl")])
+        assert [r for r in told[2:] + [alone] if not drop(settle_lists.question_text(r))] == [alone], "the same limit as the last check"
+        Path("first.jsonl").unlink()
         # fewer than eight words, and a last line that nobody ended
         Path("data/long_val_all.jsonl").write_text(json.dumps({"prompt": user("Compute 3 + 4." + MATH_SUFFIX)}), encoding="utf-8")
         drop = settle_lists.overlap(paths)

@@ -143,6 +143,12 @@ def without_twins(rows):
     return kept
 
 
+def clear_of(first, rows):
+    """The rows under the limit of "overlap" against all of the first ones together, whichever of those end up in the list."""
+    seen = set().union(*(marks(question_text(r)) for r in first))
+    return [r for r in rows if len((own := marks(question_text(r))) & seen) < 0.15 * len(own)]
+
+
 def disjoint(kind):
     """The final list against every earlier question, the training lists and (test2) the first test list, as the files are
     now: the same questions as when the candidates were drawn, and no overlap. Leaves <root>/disjoint.<kind>.json."""
@@ -245,9 +251,10 @@ def pools(kind):
         rows = list({r["id"]: r for r in rows}.values())
         random.Random(f"settle:order:{domain}").shuffle(rows)
         rows = without_twins(rows)
+        later = clear_of(rows[:size], rows[size:])[:size]           # "disjoint test2" holds them to this limit
         order[1] += rows[:size]
-        order[2] += rows[size:count]
-        print(f"new {domain}: {len(rows)} candidates (at most {count})", dict(collections.Counter(r["part"] for r in rows)))
+        order[2] += later
+        print(f"new {domain}: {len(rows)} candidates, {len(rows[:size])} for the first look and {len(later)} for a second", dict(collections.Counter(r["part"] for r in rows)))
         places = sum(q[domain] for q in c.PLAN["test"].values())
         if len(rows[:size]) < places:
             raise SystemExit(f"only {len(rows)} new {domain} questions for {places} places: look at the sources and the overlap filter")
