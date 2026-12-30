@@ -47,15 +47,17 @@ def main():
             chains.append((r, cuts, chat.prompt_ids(tokenizer, questions[r["id"]]["prompt"])))
     for item in a.models:
         name, _, path = item.partition("=")
+        path, _, revision = path.partition("@")
         out = a.out / f"{name}.jsonl"
+        c.claim(out, model=c.model_identity(path, revision or None), depth=[low, high], labels=c.digest(a.labels))
         have = c.keyed(c.read_rows(out), out)
         todo = [x for x in chains if (x[0]["id"], x[0]["sample"]) not in have]
         print(f"{name}: {len(have)} chains there, {len(todo)} to go", flush=True)
         if not todo:
             c.appender(out).close()
             continue
-        path, _, revision = (path or c.MODEL).partition("@")
-        model = AutoModelForCausalLM.from_pretrained(path, revision=revision or None, dtype=torch.bfloat16).to(c.DEVICE).eval()
+        path, revision = (path, revision or None) if path else (c.MODEL, c.MODEL_REVISION)
+        model = AutoModelForCausalLM.from_pretrained(path, revision=revision, dtype=torch.bfloat16).to(c.DEVICE).eval()
         started = spoke = time.monotonic()
         with c.appender(out) as stream:
             for k, (r, cuts, prompt) in enumerate(todo):

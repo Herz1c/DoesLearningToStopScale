@@ -4,8 +4,10 @@
 
 Uses the real tokenizer, a tiny random model for training and scoring, and a stand-in for the vLLM engine that writes
 made-up reasoning. The last test runs every job of chains/settle.py in order, in a temporary folder, down to both
-verdicts. What it cannot show: vLLM itself, the speed, the memory, the sandbox's isolation. For those there is the
-smoke run (SMOKE=1 python chains/settle.py all --cards 0).
+verdicts. It shows that the pieces fit together and nothing more: the stand-in writes shorter replies for a trained model
+because it is told to, so the "saving" there is no sign that training works. What no test here can show: vLLM itself, the
+real models and sources, the speed, the memory, the sandbox's isolation, the scheduler. For those there is the smoke run
+(SMOKE=1 python chains/settle.py all --cards 0).
 """
 
 import json
@@ -32,19 +34,29 @@ def make_tiny():
     torch.manual_seed(0)
     model = Qwen3ForCausalLM(Qwen3Config(vocab_size=151936, hidden_size=32, intermediate_size=64, num_hidden_layers=2, head_dim=16,
                                          num_attention_heads=2, num_key_value_heads=1, max_position_embeddings=40960))
+    model.lm_head.weight.data *= 20         # a model this small could otherwise hardly tell one token from another
     model.to(torch.bfloat16).save_pretrained(WORK / "tiny")
     AutoTokenizer.from_pretrained(TOKENIZER).save_pretrained(WORK / "tiny")
 
 
 make_tiny()
 from chains import settle as chain  # noqa: E402
-from evaluation import chat  # noqa: E402
-from stopping import code_tasks, settle_cap, settle_common as c, settle_generate, settle_grade, settle_labels  # noqa: E402
+from evaluation import chat, lcb_worker  # noqa: E402
+from stopping import code_tasks, settle_judge, settle_cap, settle_common as c, settle_generate, settle_grade, settle_labels  # noqa: E402
 from stopping import settle_lists, settle_report, settle_score, settle_train  # noqa: E402
 
 TOK = c.tokenizer_of()
 CLOSE = chat.think_ids(TOK)[1]
 enc = lambda text: TOK.encode(text, add_special_tokens=False)  # noqa: E731
+
+
+def refuses(what, *arguments, **named):
+    """The call must end with an error meant for the reader (SystemExit) or a ValueError."""
+    try:
+        what(*arguments, **named)
+    except (SystemExit, ValueError) as error:
+        return str(error)
+    raise AssertionError(f"{getattr(what, '__name__', what)} went through")
 
 
 # ---- the parts -----------------------------------------------------------------------------------------------
@@ -83,6 +95,11 @@ def test_answers():
     assert not c.same_answer("math_boxed", "", "") and not c.same_answer("code_io", "0110", "0111")
     assert c.agreement("multiple_choice", ["A", "B", "A", "B", "B"], "B") == [0, 0, 0, 1, 1]
     assert c.agreement("multiple_choice", ["C", "C"], "C") == [1, 1], "a stable wrong answer is still 'stop'"
+    assert c.agreement("code_io", ["0000", "0110", "0110"], "0110") == [0, 1, 1]
+    assert c.agreement("code_io", ["0000", "0000"], "0000") == [0, 0], "two programs that pass nothing are not the same answer"
+    short = lambda text, reason="stop": SimpleNamespace(text=text, finish_reason=reason)  # noqa: E731
+    assert c.cut_off("math_boxed", short("12345678 +")) and not c.cut_off("math_boxed", short("\\frac{1}{2}} and"))
+    assert c.cut_off("code_io", short("x", "length")) and not c.cut_off("code_io", short("x"))
     assert settle_labels.own_answer("math_boxed", "<think>\\boxed{1}</think>\n\nSo \\boxed{\\frac{3}{4}}.") == "\\frac{3}{4}"
     assert settle_labels.own_answer("multiple_choice", "</think>\n\nText\nFinal answer: C") == "C"
     assert settle_labels.choose_form({"as_is": [1] * 81 + [0] * 19, "newline": [1] * 80 + [0] * 20})[0] == "newline"
@@ -96,11 +113,66 @@ def test_files():
     with c.appender(path) as stream:
         stream.write('{"id": 3, "sample": 0}\n')
     assert [r["id"] for r in c.read_rows(path)] == [1, 3]
+    refuses(c.keyed, [{"id": 1, "sample": 0}] * 2)
+    # a last line that is whole but has not ended: not read, and written again without a double
+    path.write_text('{"id": 1, "sample": 0}\n{"id": 2, "sample": 0}', encoding="utf-8")
+    assert [r["id"] for r in c.read_rows(path)] == [1]
+    with c.appender(path) as stream:
+        stream.write('{"id": 2, "sample": 0}\n')
+    assert [r["id"] for r in c.read_rows(path)] == [1, 2]
+    # a file made one way is not continued another way
+    made = WORK / "made.jsonl"
+    c.claim(made, model="a", cap=1)
+    c.claim(made, model="a", cap=1)
+    assert "model" in refuses(c.claim, made, model="b", cap=1)
+    assert "missing" in refuses(c.claim, path, model="a")
+    refuses(c.remove, WORK / "f.jsonl")         # outside the study's two folders
+    assert path.exists()
+
+
+def test_numbers():
+    same = lcb_worker.same_output
+    assert same("3 4\n", "3 4") and same("0.3333333", "0.33333333") and same("1e3", "1000")
+    assert not same("nan", "5") and not same("inf", "1") and not same("inf", "nan")
+    assert not same("100000000000000001", "100000000000000002"), "whole numbers are exact"
+    from evaluation.reference import grade_math
+    assert not grade_math("5", "\\boxed{.5}")[0] and grade_math("5", "\\boxed{5.}")[0] and grade_math("12345678901234567890", "\\boxed{12,345,678,901,234,567,890}")[0]
+
+
+def test_judge():
+    """A fault of the machine is never a wrong answer. The sandbox is played by a function."""
+    j, before = settle_judge, settle_judge.run_shares
+    items = [("good", "g", ["t"] * 3), ("bad", "b", ["t"] * 3), ("odd", "o", ["t"] * 3)]
+    calls = []
+
+    def play(odd_first, odd_alone, known):
+        def run(shares, first_failure):
+            calls.append([[k for k, *_ in s] for s in shares])
+            found = {}
+            for share in shares:
+                for key, _, tests in share:
+                    mark = {"good": "111", "bad": "10-", "odd": odd_alone if len(share) == 1 and len(shares) == 1 else odd_first}.get(key, known)
+                    if mark is not None:
+                        found[key] = mark
+            return found
+        return run
     try:
-        c.keyed([{"id": 1, "sample": 0}] * 2)
-    except ValueError:
-        return
-    raise AssertionError("a doubled reply went unnoticed")
+        j.run_shares = play(None, "111", "111")
+        assert {k: v["status"] for k, v in j.judge(items, True, 2).items()} == {"good": "PASS", "bad": "WRONG", "odd": "PASS"}
+        j.run_shares = play("J--", "0--", "111")
+        assert j.judge(items, True, 2)["odd"]["status"] == "WRONG"
+        j.run_shares = play("TTT", "111", "111")
+        assert j.judge(items, True, 2, quiet=1)["odd"]["status"] == "PASS", "a time limit is tried again"
+        j.run_shares = play("TTT", "TTT", "111")
+        assert j.judge(items, True, 2, quiet=1)["odd"]["status"] == "TIMEOUT"
+        j.run_shares = play(None, None, "111")
+        assert j.judge(items, True, 2)["odd"] == {"passes": "000", "status": "BREAKS"}, "known-right programs pass, so it is the program"
+        j.run_shares = play(None, None, None)
+        assert "Nothing was graded" in refuses(j.judge, items, True, 2)
+        j.run_shares = play("111", "111", "000")
+        refuses(j.require, 4)
+    finally:
+        j.run_shares = before
 
 
 def test_loss():
@@ -136,7 +208,15 @@ def test_loss():
         if n in mine:
             assert torch.allclose(mine[n], p.grad, atol=2e-5, rtol=2e-2), n
     settle_train.LOSS_CHUNK = chunk
-    assert torch.isfinite(settle_train.log_not(torch.tensor([0.0, -1e-9]))).all()
+    # log(1 - p): the plain case, and a model so sure that p rounds to 1 - value and gradient must both survive
+    plain = settle_train.log_not(torch.tensor([[0.2, 0.3, 0.5]]).log(), 0)
+    assert math.isclose(plain.item(), math.log(0.8), rel_tol=1e-5)
+    sure = torch.zeros(1, 1000)
+    sure[0, 7] = 40.0
+    sure.requires_grad_(True)
+    value = settle_train.log_not(sure, 7)
+    value.sum().backward()
+    assert math.isclose(value.item(), math.log(999) - 40, rel_tol=1e-4) and abs(sure.grad[0, 7].item() + 1) < 1e-4, (value, sure.grad[0, 7])
     rates = [settle_train.rate(s, 375) for s in (0, 36, 37, 374)]
     assert math.isclose(rates[0], 3e-4 / 37, rel_tol=1e-6) and max(rates) <= 3e-4 and 0 < rates[3] < 1e-6
 
@@ -156,24 +236,64 @@ def test_restart():
     again = weights(settle_train.train(rows, WORK / "b", 0, 2, CLOSE))
     assert torch.allclose(whole, again, atol=1e-6), float((whole - again).abs().max())
     assert not torch.allclose(whole, weights(settle_train.train(rows, WORK / "d", 1, 2, CLOSE)), atol=1e-6)
+    # a saved state goes on only with what it began with
+    refuses(settle_train.train, rows, WORK / "b", 1, 2, CLOSE)
+    refuses(settle_train.train, rows, WORK / "b", 0, 2, CLOSE, stop_weight=0.025)
+    refuses(settle_train.train, [dict(rows[0], y=[1, 1, 1])] + rows[1:], WORK / "b", 0, 2, CLOSE)
+
+
+def test_examples():
+    """Training starts only with every chain and every label."""
+    from stopping.long_tasks import user
+    ids = enc("<think>\n" + "We add one more. " * 30)
+    c.write_rows(WORK / "e.data", [{"id": q, "prompt": user("How many?")} for q in "ab"])
+    chain_ = lambda q, s: {"id": q, "sample": s, "token_ids": ids + [CLOSE], "closed": True, "thinking_tokens": len(ids) + 1, "finished": True}  # noqa: E731
+    mark = lambda q, s, **more: {"id": q, "sample": s, "end": len(ids), "cuts": [40, 80], "y": [0, 1], **more}  # noqa: E731
+    keys = [(q, s) for q in "ab" for s in (0, 1)]
+    get = lambda: settle_train.examples(WORK / "e.data", WORK / "e.replies", WORK / "e.labels", TOK, 1500, 2)  # noqa: E731
+    c.write_rows(WORK / "e.replies", [chain_(*k) for k in keys])
+    c.write_rows(WORK / "e.labels", [mark(*k) for k in keys])
+    assert len(get()) == 4 and get()[0]["cuts"] == [40, 80]
+    c.write_rows(WORK / "e.labels", [mark(*k) for k in keys[1:]])
+    assert "1 labels are missing" in refuses(get)
+    c.write_rows(WORK / "e.labels", [mark(*k) for k in keys[1:]] + [mark("a", 0, y=[1])])
+    refuses(get)
+
+
+def cue_rows(count, seed):
+    """Chains whose boundaries lie at the same three places, half of them stop. Only the token before a boundary tells which:
+    a model that learned where the stops are, and not what they look like, gains nothing."""
+    rng, rows = random.Random(seed), []
+    for k in range(count):
+        ids, y = [rng.randrange(100, 5000) for _ in range(120)], [rng.randrange(2) for _ in range(3)]
+        for cut, settled in zip((30, 60, 90), y):
+            ids[10 + cut - 1] = 11 if settled else 12
+        rows.append({"ids": ids, "prompt_length": 10, "key": [f"{seed}:{k}", 0], "cuts": [30, 60, 90], "y": y})
+    return rows
 
 
 def test_learns():
-    """The loss raises p(</think>) at stop places and not at the others."""
+    """On chains it has not seen, the trained model raises p(</think>) where the content says stop, and less elsewhere, at the
+    very same positions. Measured before and after."""
     import torch
-    rows, old = toy_rows(16), settle_train.LR
-    settle_train.LR = 1e-2
-    model = settle_train.train(rows, WORK / "l", 0, 12, CLOSE)
-    settle_train.LR = old
-    seen = {0: [], 1: []}
-    with torch.no_grad():
-        for r in rows:
-            log_p = torch.log_softmax(model(torch.tensor([r["ids"]])).logits[0].float(), -1)[:, CLOSE]
-            for cut, y in zip(r["cuts"], r["y"]):
-                seen[y].append(log_p[r["prompt_length"] + cut - 1].item())
-    stop, go = (sum(seen[k]) / len(seen[k]) for k in (1, 0))
-    start = -math.log(151936)        # the random model starts even; it is tiny and the stop weight small, so the step is too
-    assert stop > go + 0.2 and stop > start + 0.3, (stop, go, start)
+
+    def look(model):
+        seen = {0: [], 1: []}
+        with torch.no_grad():
+            for r in cue_rows(30, 2):
+                log_p = torch.log_softmax(model(torch.tensor([r["ids"]])).logits[0].float(), -1)[:, CLOSE]
+                for cut, y in zip(r["cuts"], r["y"]):
+                    seen[y].append(log_p[r["prompt_length"] + cut - 1].item())
+        return [sum(seen[k]) / len(seen[k]) for k in (1, 0)]
+    old, settle_train.LR = settle_train.LR, 1e-2
+    try:
+        before = look(settle_train.new_model(c.MODEL, "cpu").eval())
+        after = look(settle_train.train(cue_rows(48, 1), WORK / "l", 0, 12, CLOSE).eval())
+    finally:
+        settle_train.LR = old
+    rise = [b - a for a, b in zip(before, after)]
+    print(f"    log p(</think>) at stop {before[0]:.2f} -> {after[0]:.2f}, at go on {before[1]:.2f} -> {after[1]:.2f}")
+    assert rise[0] > 1.0 and rise[0] - rise[1] > 1.0, "it did not learn, or it learned the place instead of the content"
 
 
 def test_scores():
@@ -192,7 +312,7 @@ def test_scores():
 def test_screening():
     """With made-up yields the rounds fill the list, and the list does not depend on the size of the rounds."""
     old = c.PLAN.copy()
-    c.PLAN.update({"short": 2000, "long": 8000, "cap_train": 8192,
+    c.PLAN.update({"short": 2000, "long": 8192, "cap_train": 8192, "unsolved": 8,
                    "test": {"<2k": {"math": 20, "code": 20, "choice": 20}, "2-8k": {"math": 20, "code": 20, "choice": 20}, "8-32k": {"math": 48, "code": 48, "choice": 24}},
                    "rep": {"questions": 50, "first": 6, "rollouts": 20, "low": 0.25, "high": 0.75, "round": 100}})
     rng = random.Random(3)
@@ -202,20 +322,24 @@ def test_screening():
         return [{"thinking_tokens": rng.randint(9000, 30000) if long else rng.randint(300, 7500), "correct": rng.random() < 0.6} for _ in range(2)]
     answers = {r["id"]: truth(r["domain"]) for r in rows}
     table, asked = {}, []
-    for _ in range(4):
-        now = settle_lists.next_round("test", rows, table)
+    for n in range(4):
+        now = settle_lists.next_round("test", rows, table, last=n == 3)
         asked.append(len(now))
         table.update({r["id"]: answers[r["id"]] for r in now})
     got, want, _, fits = settle_lists.fill("test", rows, table)
     everything = settle_lists.fill("test", rows, answers)[0]
-    assert [r["id"] for r in got] == [r["id"] for r in everything], asked
+    judged = lambda rows_: [r["id"] for r in rows_ if r["bucket"] != "unsolved"]  # noqa: E731
+    assert judged(got) == judged(everything), asked
+    left = [r for r in got if r["bucket"] == "unsolved"]
+    assert left and all(r["most"] == c.PLAN["unsolved_samples"] and not any(x["correct"] for x in answers[r["id"]]) for r in left)
     long = [r for r in got if r["bucket"] == "8-32k"]
     assert len(long) == 120 and sum(want["8-32k"].values()) == 120 and asked[-1] == 0, (len(long), asked)
     # the replication: only questions with 20 replies, a quarter to three quarters of them right
     chance = {f"m{k}": rng.random() for k in range(800)}
     rows, table, spent = [{"id": q, "domain": "math"} for q in chance], {}, 0
-    for _ in range(4):
-        for r in settle_lists.next_round("rep", rows, table):
+    for n in range(5):
+        for r in settle_lists.next_round("rep", rows, table, last=n == 4):
+            assert n < 4 or r["want"][0] == 6, "the last round begins nothing new"
             table.setdefault(r["id"], []).extend({"correct": rng.random() < chance[r["id"]]} for _ in range(r["want"][1]))
             spent += r["want"][1]
     good = [q for q, t in table.items() if settle_lists.middle(t)]
@@ -225,19 +349,88 @@ def test_screening():
     c.PLAN.update(old)
 
 
+def test_lists():
+    """Questions used before are found, and a missing file of them stops everything."""
+    from stopping.long_tasks import MATH_SUFFIX, user
+    here, smoke, plan = os.getcwd(), c.SMOKE, c.PLAN.copy()
+    (WORK / "lists").mkdir()
+    os.chdir(WORK / "lists")
+    try:
+        c.SMOKE = False
+        assert "data/long_val_all.jsonl" in refuses(settle_lists.earlier)
+        old = "A farmer has forty two sheep and sells eleven of them on a rainy Monday morning in the north"
+        for path in settle_lists.FORBIDDEN:
+            c.write_rows(path, [{"prompt": user(f"nothing of interest in {path} at all" + MATH_SUFFIX)}])
+        c.write_rows("data/long_val_all.jsonl", [{"prompt": user(old + MATH_SUFFIX)}])
+        paths, absent = settle_lists.earlier()
+        drop = settle_lists.overlap(paths)
+        assert not absent and drop(old + ", as told.") and not drop("Seven painters share nine brushes and three buckets of blue paint equally among all")
+        new = "Seven painters share nine brushes and three buckets of blue paint equally among all"
+        kept = settle_lists.without_twins([{"prompt": user(t)} for t in (old, new, "Once more: " + new)])
+        assert len(kept) == 2
+        # the second look needs its hundred new long questions
+        c.PLAN.update({"min_second": 100, "min_long": 100})
+        for kind in ("test", "test2"):
+            c.write_rows(c.ROOT / kind / "candidates.jsonl", [])
+            assert "long questions" in refuses(settle_lists.final, kind)
+    finally:
+        os.chdir(here)
+        c.SMOKE = smoke
+        c.PLAN.clear()
+        c.PLAN.update(plan)
+        shutil.rmtree(c.ROOT / "test", ignore_errors=True)
+        shutil.rmtree(c.ROOT / "test2", ignore_errors=True)
+
+
 def test_budget():
-    rows = [(t, t + 300, "g") for t in (500, 1500, 4000, 9000)]
+    import numpy as np
+    best = settle_cap.budget_for
+    # the mean falls when a reply is no longer cut: 4 and 14 both give 24 tokens, and the larger one is right
+    assert best([(13, 14, "g", None), (100, 101, "g", None)], 24, {"g": 20}) == 14
+    rows = [(t, t + 300, "g", None) for t in (500, 1500, 4000, 9000)]
+    plain = lambda b: sum(whole if t <= b else b + 200 for t, whole, *_ in rows) / 4  # noqa: E731
+    curve = settle_cap.means(rows, {"g": 200})
+    assert all(abs(curve[b] - plain(b)) < 1e-6 for b in (1, 499, 500, 501, 3999, 4000, 8999, 9000))
     for target in (900.0, 2000.0, 3000.0):
-        b = settle_cap.budget_for(rows, target, {"g": 200})
-        assert settle_cap.mean_tokens(rows, b, {"g": 200}) <= target < settle_cap.mean_tokens(rows, b + 1, {"g": 200}) + 1e-9, (target, b)
-    assert settle_cap.budget_for(rows, 10 ** 6, {"g": 200}) == 9000
+        b = best(rows, target, {"g": 200})
+        assert abs(plain(b) - target) <= min(abs(plain(k) - target) for k in range(1, 9001)) + 1e-6
+    assert best(rows, 10 ** 6, {"g": 200}) == 9000
+    ends = np.array([100, 250, 400])
+    assert [settle_cap.cut_at(b, ends) for b in (50, 100, 399, 480)] == [50, 100, 250, 400]
+    curve = settle_cap.means([(500, 800, "g", ends)], {"g": 10})
+    assert [curve[b] for b in (50, 100, 399, 480, 500)] == [60, 110, 260, 410, 800]
+
+
+def test_arm():
+    """An arm needs exactly its samples: not the same ones twice, not others."""
+    def write(name, samples):
+        c.write_rows(WORK / f"{name}.grades.jsonl", [{"id": "q", "sample": s, "correct": True, "tokens": 10, "thinking_tokens": 5, "finished": True,
+                                                      "status": "PASS", "closes": 1} for s in samples])
+        return WORK / f"{name}.jsonl"
+    get = settle_report.arm
+    assert get([write("x", (0, 1)), write("y", (2, 3))], {"q": {}}, 4)["q"]["right"] == 1
+    refuses(get, [write("x", (0, 1)), write("y", (1, 2))], {"q": {}}, 4)
+    refuses(get, [write("x", (0, 1)), write("y", (3, 4))], {"q": {}}, 4)
+    assert get([write("x", (0, 1))], {"q": {"most": 2}}, 4) and get([write("y", (2, 3))], {"q": {}}, 2, 2)
 
 
 def test_verdict():
-    v = settle_report.verdict_of
-    assert v((-6, -9, -3), 25, (5, 1, 9)) == "COLLAPSES" and v((-6, -13, 1), 25, (5, 1, 9)) == "UNDECIDED"
-    assert v((-1, -4, 2), 20, (5, 1, 9)) == "HOLDS" and v((-1, -4, 2), 9, (5, 1, 9)) == "SAFE, NO GAIN"
-    assert v((-1, -4, 2), 20, (5, -1, 9)) == "SAFE, NO GAIN" and v((-3, -6, 0), 30, (5, 1, 9)) == "UNDECIDED"
+    v, good, much = settle_report.verdict_of, (5, 1, 9), (25, 15, 35)
+    assert v((-6, -9, -3), much, good, good) == "COLLAPSES" and v((-6, -13, 1), much, good, good) == "UNDECIDED"
+    assert v((-1, -4, 2), much, good, good) == "HOLDS WITHIN 5 POINTS" and v((-3, -6, 0), much, good, good) == "UNDECIDED"
+    # no gain needs evidence of its own; not knowing is not the same
+    assert v((-1, -4, 2), (6, 3, 9), good, good) == "SAFE, NO GAIN" and v((-1, -4, 2), (9, 5, 13), good, good) == "UNDECIDED"
+    assert v((-1, -4, 2), much, good, (0, -2, 1)) == "SAFE, NO GAIN" and v((-1, -4, 2), much, good, (3, -1, 7)) == "UNDECIDED"
+    # exactly on the limits, whatever floating point makes of them
+    assert v((-5.0, -8, -1), much, good, good) == "COLLAPSES" and v((-1, -5.0, 2), much, good, good) == "UNDECIDED"
+    assert v((-5.0 - 1e-13, -8, -1), much, good, good) == v((-5.0 + 1e-13, -8, -1), much, good, good) == "COLLAPSES"
+    assert v((-1, -4, 2), (20, 100 * (1 - 90 / 100), 30), good, good) == "HOLDS WITHIN 5 POINTS"
+    assert v((-1, -4, 2), much, good, (3, 1e-13, 7)) == "UNDECIDED"
+    wide = settle_report.interval(settle_report.points, [0.4, 0.6, 0.1, 0.9] * 20, [0.5] * 80, level=settle_report.DECIDE)
+    usual = settle_report.interval(settle_report.points, [0.4, 0.6, 0.1, 0.9] * 20, [0.5] * 80)
+    assert wide[1] < usual[1] and wide[2] > usual[2] and wide[0] == usual[0]
+    value, low, high = settle_report.weighted([(0.75, [4.0] * 10), (0.25, [-8.0] * 5)])
+    assert abs(value - 1) < 1e-9 and abs(low - 1) < 1e-9 and abs(high - 1) < 1e-9
     rng = random.Random(0)
     base = [rng.random() for _ in range(120)]
     value, low, high = settle_report.interval(settle_report.points, [b - 0.1 for b in base], base)
@@ -247,15 +440,48 @@ def test_verdict():
 
 
 def test_signal():
-    near = c.PLAN["near"]
-    assert settle_report.pair_share([(0, 9000, 1, 0.9), (1, 9100, 0, 0.1)]) == 1.0
-    assert settle_report.pair_share([(0, 9000, 1, 0.9), (0, 9100, 0, 0.1)]) is None, "same chain"
-    assert settle_report.pair_share([(0, 9000, 1, 0.9), (1, 9001 + near, 0, 0.1)]) is None, "too far apart"
-    rng, clock = random.Random(1), []
-    for sample in range(40):        # a score that only knows the time
-        turn = rng.uniform(8200, 32000)
-        clock += [(sample, d, int(d > turn), d) for d in range(8200 + rng.randrange(400), 32000, 400)]
-    assert abs(settle_report.pair_share(clock) - 0.5) < 0.06
+    pairs = lambda points, near=256: settle_report.pair_shares(*(list(x) for x in list(zip(*points))[:3]), {"x": [p[3] for p in points]}, near)  # noqa: E731
+    assert pairs([(0, 9000, 1, 0.9), (1, 9100, 0, 0.1)])["x"] == 1.0
+    assert pairs([(0, 9000, 1, 0.9), (0, 9100, 0, 0.1)]) == {}, "same chain"
+    assert pairs([(0, 9000, 1, 0.9), (1, 9257, 0, 0.1)]) == {}, "too far apart"
+    # within 256 tokens a clock is not always at 0.5; at the same depth it is
+    assert pairs([(0, 9000, 0, 0.5), (1, 9200, 1, 0.5)]) == {"x": 0.5, "clock": 1.0}
+    assert pairs([(0, 9000, 0, 0.1), (1, 9000, 1, 0.9)], 0) == {"x": 1.0, "clock": 0.5}
+    row = {"y": [0, 1, 1], "right": [1, 0, 0], "right_end": 0}
+    assert settle_report.stays(row, "agreement") == [0, 1, 1] and settle_report.stays(row, "correct") == [0, 0, 0]
+    assert settle_report.stays({"y": [0, 1, 1], "right": [1, 0, 1], "right_end": 1}, "correct") == [0, 0, 1]
+    # the length curve finds a rule of length even when it is not "deeper is likelier", and only from other questions
+    old = c.PLAN["deep"]
+    c.PLAN["deep"] = (8192, 32768)
+    depth = {q: list(range(8200 + 7 * q, 32000, 150)) for q in range(20)}
+    settled = {q: [int(d < 15000) for d in v] for q, v in depth.items()}
+    settled[0] = [1 - y for y in settled[0]]
+    curve = settle_report.length_curve(depth, settled)
+    c.PLAN["deep"] = old
+    assert curve[1][5] > 0.8 and curve[1][-5] < 0.2 and curve[0][5] > 0.8
+
+
+def test_fingerprints():
+    """A changed number or script makes what was built on it old; a changed report does not."""
+    listed = chain.jobs()
+    before = chain.fingerprints(listed)
+    assert before == chain.fingerprints(chain.jobs())
+    c.PLAN["read_tokens"] += 1
+    changed = chain.fingerprints(chain.jobs())
+    c.PLAN["read_tokens"] -= 1
+    assert all(before[n] != changed[n] for n in before)
+    original = chain.files_of
+    try:
+        chain.files_of = lambda s: original(s) + (["new"] if s.endswith("settle_report.py") else [])
+        other = chain.fingerprints(chain.jobs())
+        assert other["gate"] != before["gate"] and other["base_a"] == before["base_a"]
+        chain.files_of = lambda s: original(s) + (["new"] if s.endswith("settle_train.py") else [])
+        other = chain.fingerprints(chain.jobs())
+        assert other["s0"] != before["s0"] and other["avoid"] == before["avoid"] and other["rep.list"] == before["rep.list"]
+    finally:
+        chain.files_of = original
+    used = [name for name, _ in chain.files_of("stopping/settle_grade.py")]
+    assert {"stopping/settle_common.py", "stopping/settle_judge.py", "evaluation/lcb_all_worker.py", "evaluation/lcb_worker.py"} <= set(used), used
 
 
 def test_plan():
@@ -268,6 +494,30 @@ def test_plan():
         assert two[0] <= one[0] and abs(one[1] - two[1]) < 1e-6
     for job in listed:
         assert (REPO / job.command[0]).exists(), job.command
+
+
+def test_cards():
+    """A card is given back once, and never one that still has work."""
+    runner = chain.Runner(("check",), ["0", "1"])
+    cards = [j for j in runner.mine if j.kind == "card"]
+    runner.idle_cards()
+    assert runner.free == ["0", "1"]
+    for job in cards[:-1]:
+        runner.mark(job.name, "done")
+    for _ in range(3):
+        runner.idle_cards()
+    assert len(runner.free) == 1
+    # done by another version: refused, or accepted for a reason that is kept
+    c.PLAN["read_tokens"] += 1
+    try:
+        assert "--accept" in refuses(chain.Runner, ("check",), ["0"])
+        chain.Runner(("check",), ["0"], reason="only a test")
+        chain.Runner(("check",), ["0"])
+        assert "only a test" in (c.ROOT / "accepted.tsv").read_text()
+    finally:
+        c.PLAN["read_tokens"] -= 1
+        (c.ROOT / "accepted.tsv").unlink(missing_ok=True)
+        shutil.rmtree(c.ROOT / "done")
 
 
 # ---- the whole chain with a stand-in engine --------------------------------------------------------------------
@@ -323,10 +573,11 @@ def fake_questions(count, tag):
     from stopping.long_tasks import CHOICE_SUFFIX, CODE_PREFIX, MATH_SUFFIX, user
     rows = []
     for k in range(count):
-        rows.append({"prompt": user(f"{tag} sum number {k}: what is 40 plus 2?" + MATH_SUFFIX), "answer": "42", "task": "math_boxed", "source": "t", "part": "dm_5"})
-        rows.append({"prompt": user(CODE_PREFIX + f"{tag} task {k}: print x plus one."), "answer": "", "task": "code_io", "source": "t", "part": "cf_1",
+        words = lambda kind: " ".join(f"{tag}{kind}{k}w{n}" for n in range(12))  # noqa: E731, B023 -- no two questions share eight words
+        rows.append({"prompt": user(f"{words('m')}: what is 40 plus 2?" + MATH_SUFFIX), "answer": "42", "task": "math_boxed", "source": "t", "part": "dm_5"})
+        rows.append({"prompt": user(CODE_PREFIX + f"{words('p')}: print x plus one."), "answer": "", "task": "code_io", "source": "t", "part": "cf_1",
                      "tests": [{"input": f"{x}\n", "output": f"{x + 1}\n"} for x in (1, 5)]})
-        rows.append({"prompt": user(f"{tag} question {k}: which one?\n\nA. no\nB. yes{CHOICE_SUFFIX}"), "answer": "B", "task": "multiple_choice", "source": "t", "part": "medqa"})
+        rows.append({"prompt": user(f"{words('q')}: which one?\n\nA. no\nB. yes{CHOICE_SUFFIX}"), "answer": "B", "task": "multiple_choice", "source": "t", "part": "medqa"})
     return rows
 
 
@@ -353,6 +604,7 @@ def test_whole_chain():
     five = [{"prompt": user(f"Evaluate item {k} of another sheet." + MATH_SUFFIX), "answer": "42", "task": "math_boxed"} for k in range(16)]
     c.write_rows(c.ROOT / "math500.jsonl", [settle_lists.plain(r, "math") for r in five])
     c.write_rows(c.ROOT / "avoid_aime.jsonl", [{"question": "nothing like the others at all"}])
+    (c.ROOT / "avoid.json").write_text(json.dumps({"files": {}, "absent": []}))         # "pools test" is not run: it needs the sources
     c.Stream = FakeStream
     if os.name != "posix" or os.environ.get("NO_SANDBOX"):       # our own harmless programs only
         code_tasks.sandbox_command = lambda worker=None: [sys.executable, str(worker or code_tasks.WORKER)]
@@ -370,16 +622,26 @@ def test_whole_chain():
             run_job(job)
             again = c.keyed(c.read_rows(path))
             assert again == whole, "a restarted run gave other replies"
+        if job.name == "cap":           # killed before its end: what was cut is used again, the result is the same
+            path, tries = c.ROOT / "test" / "cap.jsonl", c.ROOT / "test" / "cap.tries.jsonl"
+            whole, data = c.keyed(c.read_rows(path)), tries.read_bytes()
+            path.unlink()
+            tries.write_bytes(data[:len(data) // 2])
+            run_job(job)
+            assert c.keyed(c.read_rows(path)) == whole
+            assert len({(r["id"], r["sample"], r["budget"]) for r in c.read_rows(tries)}) == len(c.read_rows(tries))
     screen = c.keyed(c.read_rows(c.ROOT / "test" / "replies.jsonl"))
     arm = c.keyed(c.read_rows(c.ROOT / "test" / "base_a.jsonl"))
     assert any(k in screen for k in arm) and all(screen[k]["token_ids"] != arm[k]["token_ids"] for k in arm if k in screen), "screening replies came back"
     used = {r["id"] for r in c.read_rows(c.ROOT / "lists" / "train.jsonl")}
     assert not used & {r["id"] for r in c.read_rows(c.ROOT / "lists" / "both.jsonl")}
     first, second = (json.loads((c.ROOT / f"{n}_look.json").read_text()) for n in ("first", "second"))
-    assert first["verdict"] in ("COLLAPSES", "HOLDS", "SAFE, NO GAIN", "UNDECIDED") and first["8-32k"]["STATE"]["saving"][0] > 15
-    budget = first["budget"]["8-32k"]
-    assert abs(budget["cap_tokens"] / budget["state_tokens"] - 1) < 0.1, budget
-    assert set(first["signal"]) >= {"base", "s0", "s1", "s2", "confsft", "STATE (mean of seeds)"} and "signal" in second
+    assert first["verdict"] in ("COLLAPSES", "HOLDS WITHIN 5 POINTS", "SAFE, NO GAIN", "UNDECIDED") and first["8-32k"]["STATE"]["saving"][0] > 15
+    assert set(first["readings"]) == {"accuracy", "saving", "cap"} and set(first["budget"]) == set(settle_report.CAPS)
+    print("    budgets:", {name: {b: (v["budget"], round(v["cap_tokens"] / v["state_tokens"], 3)) for b, v in table.items()} for name, table in first["budget"].items()})
+    for what in ("agreement", "correct"):
+        assert set(first["signal"][what]["256"]) >= {"base", "s0", "s1", "s2", "confsft", "STATE", "clock", "length curve"}
+    assert "signal" in second and any("brief" in name for name in first["8-32k"])
     os.chdir(here)
 
 
@@ -391,7 +653,7 @@ def main():
         try:
             test()
             print(f"OK    {name}", flush=True)
-        except Exception:       # noqa: BLE001 -- the others still run
+        except (Exception, SystemExit):       # noqa: BLE001 -- the others still run
             import traceback
             traceback.print_exc()
             print(f"FAIL  {name}", flush=True)

@@ -11,12 +11,16 @@ the program's run. Executes untrusted code: the caller provides the sandbox (sto
 """
 
 import json
+import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
 
 TIME_LIMIT = 6          # seconds per test, the benchmark's default
+OUTPUT_BYTES = 16 * 1024 ** 2       # more than any right answer; a program printing without end fails instead of filling the memory
+WHOLE = re.compile(r"[+-]?\d{1,4000}")
 PRELUDE = ("import sys, os, re, math, heapq, bisect, itertools, functools, collections, string, random, operator\n"
            "from typing import *\nfrom collections import *\nfrom itertools import *\nfrom functools import *\n"
            "from heapq import *\nfrom bisect import *\nfrom math import *\nfrom builtins import *\nsys.setrecursionlimit(1000000)\n")
@@ -28,6 +32,20 @@ if isinstance(_result, tuple):
     _result = list(_result)
 print("\\n__RESULT__" + _json.dumps(_result))
 """
+
+
+def same_token(got, expected):
+    """Equal as text, or as numbers: whole numbers exactly, others within 1e-6. "nan" and "inf" are no numbers here (nan
+    compares false with everything, so it used to pass as equal to anything; corrected 2026-12-30)."""
+    if got == expected:
+        return True
+    if WHOLE.fullmatch(got) and WHOLE.fullmatch(expected):
+        return int(got) == int(expected)
+    try:
+        a, b = float(got), float(expected)
+    except ValueError:
+        return False
+    return math.isfinite(a) and math.isfinite(b) and abs(a - b) <= 1e-6 * max(1.0, abs(b))
 
 
 def same_output(got, expected):
@@ -43,24 +61,30 @@ def same_output(got, expected):
         ta, tb = a.split(), b.split()
         if len(ta) != len(tb):
             return False
-        for x, y in zip(ta, tb):
-            if x != y:
-                try:
-                    if abs(float(x) - float(y)) > 1e-6 * max(1.0, abs(float(y))):
-                        return False
-                except ValueError:
-                    return False
+        if not all(map(same_token, ta, tb)):
+            return False
     return True
 
 
+def limit_output():
+    import resource
+    resource.setrlimit(resource.RLIMIT_FSIZE, (OUTPUT_BYTES, OUTPUT_BYTES))
+
+
 def run(path, text):
-    try:
-        done = subprocess.run([sys.executable, path], input=text, text=True, capture_output=True, timeout=TIME_LIMIT)
-    except subprocess.TimeoutExpired:
-        return None, "time limit"
-    if done.returncode != 0:
-        return None, "runtime error: " + done.stderr.strip().splitlines()[-1][:160] if done.stderr.strip() else "runtime error"
-    return done.stdout, None
+    """(output, error). Output goes to files, whose size the system limits, not to pipes held in this process's memory."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        try:
+            done = subprocess.run([sys.executable, path], input=text.encode("utf-8", "replace"), stdout=out, stderr=err, timeout=TIME_LIMIT,
+                                  preexec_fn=limit_output if os.name == "posix" else None)
+        except subprocess.TimeoutExpired:
+            return None, "time limit"
+        out.seek(0)
+        err.seek(0)
+        if done.returncode != 0:
+            last = err.read(1_000_000).decode("utf-8", "replace").strip().splitlines()[-1:]
+            return None, f"runtime error: {last[0][:160]}" if last else "runtime error"
+        return out.read().decode("utf-8", "replace").replace("\r\n", "\n"), None
 
 
 def judge(item, directory):

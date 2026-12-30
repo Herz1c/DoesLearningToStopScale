@@ -52,14 +52,14 @@ def whole_reply(tokenizer, text):
     return text
 
 
-def engine_options(model):
+def engine_options(model, revision=None):
     """Extra vLLM engine arguments a model family needs. The Qwen3.5 family is image-and-text: it is
     served text-only, without its vision tower's inputs. Qwen3 needs nothing (and gets nothing, so
     the earlier studies run exactly as they did)."""
     if model.startswith("Qwen/Qwen3-"):
         return {}
     from transformers import AutoConfig
-    config = AutoConfig.from_pretrained(model)
+    config = AutoConfig.from_pretrained(model, revision=revision)
     return {"limit_mm_per_prompt": {"image": 0, "video": 0}} if hasattr(config, "vision_config") else {}
 
 

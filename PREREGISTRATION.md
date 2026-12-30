@@ -714,3 +714,120 @@ Why not more optimistic: Settle loses 2.6 points on AMC23 and 3.7 on Minerva, sa
 with depth. Its gain of 3.8 points on OlympiadBench was measured with a cap of 16,384 tokens and may partly come from fewer capped
 answers; with 32,768 that help should be smaller. Why not more pessimistic: the signal does reach beyond the training length, and the known
 faults of our `decision` loss are not in this one.
+
+### Amendment 1 (2026-12-30, before any run)
+
+An independent audit of commit f13c20b by another language model found faults in the code and in this text. No job of the study had
+been started. Everything below replaces the corresponding passage above; the text above is left as it was. The audit read the
+loss, its signs, sums, positions, the training settings and the labels' rule against the paper and found them right. The correction and
+this amendment were drafted with Claude (Opus 5.6).
+
+**What the text above said wrongly**
+
+- *Settle's AUROC of 0.81 (and 0.68 at 8,192–16,384 tokens) was called a separation of "settled from unsettled" prefixes.* It is not:
+  the paper scores there whether the answer is **correct** now and at every later boundary. Its training label, and the signal registered
+  here, is **agreement** with the chain's own last answer, right or wrong. The value of 0.50 for elapsed time beyond the training length comes from
+  a predictor held constant there; it does not show that no function of length does better.
+- *"A clock alone gives about 0.50."* Not at a distance of up to 256 tokens: a later boundary is more often a settled one.
+- *The question.* The answer will hold for long questions that the base model solves at least once in two tries, in the three domains it is trained on.
+  It is a test over length. It says nothing about new domains, and not that long questions in general are safe.
+- *The replication* is approximate: their selection rule for "intermediate difficulty" is not published in full, and ours drops a question after six
+  replies that are all right or all wrong (17.8% of the questions with a true rate of 25%).
+
+**Verdict (8–32k bucket, STATE)**
+
+There may be two looks, so both use 97.06% intervals (Pocock's bound, 5% together); 95% intervals are shown beside them. Three readings:
+
+| Reading | | | otherwise |
+| --- | --- | --- | --- |
+| Accuracy | SAFE: lower end above −5.0 pp | HARMFUL: −5.0 pp or worse, interval below 0 | UNCLEAR |
+| Saving | ENOUGH: lower end at least 10% | TOO LITTLE: upper end below 10% | UNCLEAR |
+| Against the two fixed caps | BETTER: lower end above 0 for both | NO BETTER: upper end below +2.0 pp for one | UNCLEAR |
+
+1. **COLLAPSES:** HARMFUL.
+2. **HOLDS WITHIN 5 POINTS:** SAFE, ENOUGH and BETTER. (It was called HOLDS. If the interval lies below 0, the report says that accuracy *is* lower.)
+3. **SAFE, NO GAIN:** SAFE, and TOO LITTLE or NO BETTER. Not knowing is no longer enough for it.
+4. **UNDECIDED:** anything else. Second look as before, but only with at least 100 new long questions; with fewer there is none, and UNDECIDED is final.
+
+The margin of 5 points stays. A margin of 1 or 3 points could not be shown with 240 questions; that needs a larger set and is the later, separate test.
+`stopping/settle_power.py` (assumptions in its head, none of them measured) gives for the accuracy reading:
+
+| True change | Spread between questions | First look: safe | harmful | In the end: safe | harmful |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 5 / 20 pp | 94 / 59% | 0 / 1% | 100 / 92% | 0 / 1% |
+| −1 | 5 / 20 pp | 77 / 41% | 0 / 2% | 98 / 73% | 0 / 2% |
+| −3 | 5 / 20 pp | 27 / 12% | 6 / 15% | 53 / 24% | 7 / 18% |
+| −5 | 5 / 20 pp | 1 / 1% | 52 / 51% | 3 / 3% | 65 / 63% |
+| −8 | 5 / 20 pp | 0 / 0% | 99 / 93% | 0 / 0% | 100 / 99% |
+
+It replaces the figures under "What HOLDS does not mean", whose simulation was not in the repository.
+
+**Same-question stop signal**
+
+Reported for both meanings of "settled" (agreement; correct from here on), at most 0, 32, 64, 128 and 256 tokens apart, with the number of
+questions that have a pair. On the same pairs: the base model, a **clock** (depth itself) and a **length curve** (the share of settled boundaries at that depth in
+the other questions). *Present* now means: at most 32 tokens apart, agreement, STATE is above each of the three with a 95% interval above 0. Still no part of the verdict.
+
+**Arms**
+
+- **Fixed cap.** The search for the budget was wrong (the mean number of tokens does not simply rise with the budget) and could leave the cap with fewer tokens than STATE. Every
+  budget is now looked at and measured until the mean is within 1%; more than 2% off in the long bucket means no verdict. Answers may take 4,096 tokens, not 2,048.
+- **Fixed cap at a paragraph**, new: cut at the last paragraph end before its own budget. STATE has to beat both caps.
+- **Side arms on the 120 long questions, 4 replies each, no part in the verdict:** STATE with **stop weight 0.025** (one seed) and the **base asked to think briefly**.
+  Settle's own calibration on harder problems (their table 24) has the weight used here, 0.10, last: 80.47% forced accuracy against 85.55% for the base and 84.57% for 0.025, which they chose.
+  **If STATE collapses, that is a result about weight 0.10.** It is no result about Settle in general, least of all when the weaker weight does not collapse.
+
+**Questions**
+
+- The bucket limit is 8,192 instead of 8,000 tokens, the length training chains are cut at. "8–32k" is 8,192 to 32,768, the cap; nothing can lie above it.
+- **Left-out questions.** Of the long questions the base missed in both screening replies, the first 8 per domain are measured too (4 replies per arm), apart from the verdict, and an
+  estimate for all long questions is given, weighted by how often each kind was met. Length is checked again on the base's second eight replies, which had no say in the choice.
+- **Earlier questions.** A list of twelve files (`FORBIDDEN` in `stopping/settle_lists.py`), the 300 validation questions among them, must be there; a missing one stops the study. Any
+  exception will be written here. Their SHA-256 are kept, and the final lists are checked once more before training.
+- **Empty places** of the list are filled as long as candidates are left. After that a gap is printed with the verdict; with fewer than 100 long questions the study stops, as before.
+- **Without the earlier calibration replies**, the two checks before training use 60 new questions per domain with one reply each. The output says which it was. The choice of the forced form needs all
+  500 places and leaves programs out.
+- The lists' SHA-256 must be in this file *as pushed*. They come before the first training run of the study; the replication, whose questions are no test questions, trains earlier.
+
+**Labels**
+
+- A program that passes no test counts as no answer and equals nothing, like an empty box. Before, two different broken programs were "the same answer" and taught the model to stop.
+- **New gate before training:** a fresh full answer at the first "stop" against the chain's own answer, on the training chains, only where there is an early stop. A domain at −5.0 pp or worse with a
+  95% interval below 0 stops the study, and that is reported. The earlier code counted chains without any early stop as if nothing had been lost.
+- Reported: chains without an early stop, stop labels in chains that end wrong, answers cut off, programs passing no test.
+
+**Grading**
+
+- A program that got no verdict because the *machine* failed is never wrong: it runs again alone beside known-right programs, and if those fail too, everything stops. Programs that break the judge by themselves count as wrong and are counted.
+- A right reply closes its thinking exactly once, in all three domains.
+- Corrected in the shared graders: `.5` equalled `5`; `nan` equalled any number; whole numbers were compared with a tolerance. Earlier results in this file were graded before this and are not regraded.
+
+**Running**
+
+Fixed before the first run: ConfSFT was loaded with a tokenizer revision that does not exist; "go on" had no gradient where p(`</think>`) rounds to 1; training now refuses incomplete chains or labels; every result
+carries a fingerprint of its inputs and code, and results of another version are refused unless a reason is given, which is printed with the verdict; at most three attempts at the replication, each in its own
+files, are enforced; the base model's commit is fixed (1cfa9a7208912126459214e8b04321603b3df60c); nothing but the downloads may use the network.
+
+**Kept, against the audit's advice or beside it**
+
+- *Stop weight 0.10 as the main arm.* The question is about the published configuration. The weaker weight is measured beside it.
+- *The rule "right at least once in two".* On questions the base never solves an accuracy loss cannot be seen. They are measured apart instead.
+- *Three seeds.* The interval is over questions; one with the seeds drawn anew is shown as well.
+- *Boundaries before "Wait" and the like are found with the text that follows*, as in Settle. *The last newline before the forced answer may be rewritten*; the check of the two forms measures what that does.
+- *No separate smaller pilot.* The replication, the label gate and the stages already stop the study before its expensive part.
+- ConfSFT, the side arms and the signal are measured at the first look only.
+
+**Cost:** about 48 H200-hours (was 41) for the new arms and controls, about 19 more for a second look. Still estimates.
+
+**Tests:** the parts that need no model were run once on a laptop. The full test file and the smoke run have **not** been run on this version; both have to pass before the first real job.
+
+**Guesses, new or changed**
+
+| Quantity | Guess |
+| --- | ---: |
+| STATE at stop weight 0.025, 8–32k: saving / accuracy | 10% / −1 pp |
+| Base asked to be brief, 8–32k: saving / accuracy | 8% / −1 pp |
+| Fixed cap at a paragraph, 8–32k: accuracy | −10 pp |
+| Signal present, new definition | 55% likely |
+| The label gate stops the study | 10% likely |
+| HOLDS WITHIN 5 POINTS / COLLAPSES / SAFE, NO GAIN / UNDECIDED | 28 / 27 / 8 / 37% |

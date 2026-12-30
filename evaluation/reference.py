@@ -295,11 +295,12 @@ def grade_math(gold, response):
     answer = boxed(response)
     if answer is None:
         return False, "no_boxed_answer"
-    plain = lambda s: re.sub(r"\\!|\\,|\\ |\s|\$|,(?=\d{3})", "", s).strip(".")
+    # only a full stop at the end is punctuation: without its first point, .5 used to equal 5 (corrected 2026-12-30)
+    plain = lambda s: re.sub(r"\\!|\\,|\\ |\s|\$|,(?=\d{3})", "", s).rstrip(".")
     if plain(answer) == plain(gold):
         return True, None
     if re.fullmatch(r"-?\d+", plain(gold)) and re.fullmatch(r"-?\d+(\.0+)?", plain(answer)):
-        return int(float(plain(answer))) == int(plain(gold)), None
+        return int(plain(answer).split(".")[0]) == int(plain(gold)), None
     from math_verify import parse, verify
     try:
         return bool(verify(parse(f"${gold}$"), parse(f"${answer}$"))), None

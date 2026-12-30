@@ -3,7 +3,9 @@
 
     source .venv/bin/activate
     python chains/settle.py plan                              # hours and cards per stage; starts nothing
-    SMOKE=1 python chains/settle.py all --cards 0             # first: everything once with tiny numbers, one card
+    python chains/settle.py prepare                           # downloads and question pools: needs no card, so rent none yet
+    python stopping/settle_test.py                            # must end with ALL OK
+    SMOKE=1 python chains/settle.py all --cards 0             # then: everything once with tiny numbers, one card
     nohup python chains/settle.py check --cards 0 >> settle.log 2>&1 &          # 1 card
     nohup python chains/settle.py bank  --cards 0 >> settle.log 2>&1 &          # 1 card (a second one would stand idle for a third)
         -> put the two SHA-256 it prints into PREREGISTRATION.md, commit, push
@@ -12,18 +14,27 @@
 
 Stages end on their own and hold no card afterwards: give the cards back between them.
 
-    check   the machine; where the model closes; which forced form; Settle's own result on MATH-500 (the gate)
-    bank    240 new test questions, 500 training questions with two short chains, their labels
-    study   three trained seeds, ConfSFT, the fixed cap, the signal, the verdict
+    check   the machine; every model loads; where the model closes; which forced form; Settle's own result on MATH-500 (the gate)
+    bank    240 new test questions, 500 training questions with two short chains, their labels (the second gate)
+    study   three trained seeds, ConfSFT, two fixed caps, a weaker stop weight, a brief prompt, the signal, the verdict
     more    120 more long questions, one last look
+
+A failed gate: find the fault, note it in PREREGISTRATION.md, then ATTEMPT=2 python chains/settle.py check ... (3 at most).
+The repeat trains and measures anew in its own files.
 
 How cards are kept busy: every job needs one card for at most about three and a half hours; a free card takes the job with the
 longest work behind it; grading, judging and filtering never hold a card; a question is screened only as far as its place in the
 list needs it; long replies are started first. When fewer card jobs are left than cards, this says which card is free for good.
 
 Safe to stop (Ctrl-C, kill) and start again with the same command: finished jobs are skipped, a job stopped halfway
-goes on from its last reply or its last 25 updates. A job that fails is tried once more; then nothing new starts and the
-log's end is shown. A card job silent for 40 minutes counts as hung and is stopped.
+goes on from its last stored reply (those being written are lost) or its last 25 updates. A job that fails is tried once
+more; then nothing new starts and the log's end is shown. A card job that finishes nothing for an hour counts as hung and is
+stopped, any other job after three hours of silence.
+
+Every finished job leaves a fingerprint of its command, the registered numbers, the models, the code it runs and the jobs it
+builds on. When one no longer fits, the results are of another version: nothing starts. Then either use a new SETTLE_ROOT and
+SETTLE_CKPT, or, when the change cannot matter, --accept "why": it is written to <root>/accepted.tsv and printed with the
+verdict. Reports cost nothing and are simply made again.
 
 Files: <root>/done/<job>, <root>/logs/<job>.log, <root>/ledger.tsv (card hours really used). <root> is runs/settle, or
 runs/settle_smoke with SMOKE=1. In a smoke run one generation and one training are killed on purpose and must go on.
@@ -32,8 +43,10 @@ runs/settle_smoke with SMOKE=1. In a smoke run one generation and one training a
 import argparse
 import collections
 import datetime
+import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -43,7 +56,9 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 from stopping import settle_common as c  # noqa: E402
 
-SILENT = 40 * 60
+SILENT = {"card": 60 * 60}
+SILENT_ELSE = 3 * 60 * 60
+ONLINE = ("avoid", "pools.train", "pools.test")         # the only jobs that may use the network
 STAGES = ("check", "bank", "study", "more")
 
 
@@ -57,7 +72,7 @@ class Job:
 
 def jobs():
     """Every job of the study. Hours are estimates (4B: about 5 M generated tokens per card hour)."""
-    p, r, k = c.PLAN, c.ROOT, c.CKPT
+    p, r, k, again = c.PLAN, c.ROOT, c.CKPT, c.TRY
     lists = r / "lists"
     listed, table = [], {}
 
@@ -77,7 +92,7 @@ def jobs():
         """Screening in turns: which questions, their replies, the grades; then the list."""
         last = after
         for n, h in enumerate(hours, 1):
-            add(stage, f"{kind}.round{n}", "cpu", last, 0.01, "settle_lists", "round", kind, n)
+            add(stage, f"{kind}.round{n}", "cpu", last, 0.01, "settle_lists", "round", kind, n, *(["--last"] if n == len(hours) else []))
             replies(stage, f"{kind}.screen{n}", f"{kind}.round{n}", h, r / kind / f"round{n}.jsonl", r / kind / "replies.jsonl",
                     sampling, cap, "--purpose", purpose)
             last = f"{kind}.screen{n}"
@@ -93,21 +108,24 @@ def jobs():
     add("check", "machine", "card", "avoid", 0.15, "settle_train", "--measure", p["cap_train"])
     add("check", "probe", "cpu", "pools.train", 0.02, "settle_lists", "probe")
     replies("check", "probe.replies", "probe", 0.2, r / "probe/questions.jsonl", r / "probe/replies.jsonl", "test", p["cap_train"], "--purpose", "probe")
+    replies("check", "load", "probe", 0.05, r / "probe/load.jsonl", r / "probe/confsft.jsonl", "test", 256, "--purpose", "probe",
+            "--model", c.CONFSFT[0], "--revision", c.CONFSFT[1])        # the one foreign model: does it load with our tokenizer?
     add("check", "where", "cpu", "probe.replies", 0.02, "settle_labels", "where")
     add("check", "form", "card", "probe.replies", 0.1, "settle_labels", "form")
-    rounds("check", "rep", "pools.train", (0.7, 1.4, 0.8, 0.0), "train", "train", p["cap_train"])
-    add("check", "rep.read", "card", "rep.list form", 0.5, "settle_labels", "read", "--data", lists / "rep.jsonl", "--replies", r / "rep/replies.jsonl", "--out", r / "rep")
-    add("check", "rep.label", "cpu", "rep.read", 0.1, "settle_labels", "label", "--data", lists / "rep.jsonl", "--out", r / "rep")
-    add("check", "rep.train", "card", "rep.label", 1.0, "settle_train", "--data", lists / "rep.jsonl", "--replies", r / "rep/replies.jsonl",
-        "--labels", r / "rep/labels.jsonl", "--out", k / "rep", "--seed", 0)
-    for name, needs, hours, more in (("base", "avoid form", 2.0, ()), ("rep", "rep.train", 1.3, ("--model", k / "rep/merged"))):
+    rounds("check", "rep", "pools.train load", (0.7, 1.4, 0.6, 0.2, 0.0), "train", "train", p["cap_train"])
+    rep = f"rep{again}"
+    add("check", f"{rep}.read", "card", "rep.list form", 0.5, "settle_labels", "read", "--data", lists / "rep.jsonl", "--replies", r / "rep/replies.jsonl", "--out", r / rep)
+    add("check", f"{rep}.label", "cpu", f"{rep}.read", 0.1, "settle_labels", "label", "--data", lists / "rep.jsonl", "--out", r / rep)
+    add("check", f"{rep}.train", "card", f"{rep}.label", 1.0, "settle_train", "--data", lists / "rep.jsonl", "--replies", r / "rep/replies.jsonl",
+        "--samples", p["rep"]["rollouts"], "--labels", r / rep / "labels.jsonl", "--out", k / rep, "--seed", 0)
+    for name, needs, hours, more in (("base", "avoid form", 2.0, ()), (rep, f"{rep}.train", 1.3, ("--model", k / rep / "merged"))):
         replies("check", f"math500.{name}", needs, hours, r / "math500.jsonl", r / f"math500/{name}.jsonl", "math500", p["cap_math500"],
                 "--samples", p["math500_samples"], "--force-capped", *more)
         graded("check", f"math500.{name}", r / "math500.jsonl", r / f"math500/{name}.jsonl", "cpu")
-    add("check", "gate", "cpu", "math500.base.grades math500.rep.grades where", 0.02, "settle_report", "gate")
+    add("check", f"gate{again}", "cpu", f"math500.base.grades math500.{rep}.grades where", 0.02, "settle_report", "gate")
 
     # ---- bank
-    add("bank", "gate.passed", "cpu", "gate pools.test", 0.01, "settle_report", "ready", "--gate-only")
+    add("bank", "gate.passed", "cpu", f"gate{again} pools.test", 0.01, "settle_report", "ready", "--gate-only")
     rounds("bank", "test", "gate.passed", (2.0, 2.0, 0.6, 0.3), "screen", "test", p["cap_test"])
     rounds("bank", "train", "gate.passed", (1.2, 0.4, 0.2), "train", "train", p["cap_train"], grading=False)
     of_train = ("--data", lists / "train.jsonl", "--replies", r / "train/replies.jsonl")
@@ -116,31 +134,38 @@ def jobs():
     add("bank", "train.label", "judge", "train.read", 0.4, "settle_labels", "label", "--data", lists / "train.jsonl", "--out", r / "train")
     add("bank", "train.fresh", "card", "train.label", 0.2, "settle_labels", "fresh", *of_train, "--out", r / "train")
     graded("bank", "train.fresh", lists / "train.jsonl", r / "train/fresh.jsonl")
+    add("bank", "labels.check", "cpu", "train.fresh.grades train.grades", 0.01, "settle_report", "labels", "--train")
+    add("bank", "test.disjoint", "cpu", "test.list train.list", 0.05, "settle_lists", "disjoint", "test")
 
     # ---- study
-    add("study", "registered", "cpu", "test.list train.label", 0.01, "settle_report", "ready")
+    add("study", "registered", "cpu", "test.disjoint labels.check", 0.01, "settle_report", "ready")
     half = p["base_samples"] // 2
     scored = ["base="]
 
-    def arms(stage, kind, needs, scale):
-        """The generation arms on one test list."""
+    def arms(stage, kind, needs, scale, extra):
+        """The generation arms on one test list. extra: hours for the long questions the base never solved in screening."""
         data, tail = lists / f"{kind}.jsonl", "" if kind == "test" else ".more"
         for name, first in (("base_a", 0), ("base_b", half)):
-            replies(stage, name + tail, needs, 3.4 * scale, data, r / kind / f"{name}.jsonl", "test", p["cap_test"], "--samples", half, "--first-sample", first)
+            replies(stage, name + tail, needs, 3.4 * scale + (extra if first == 0 else 0), data, r / kind / f"{name}.jsonl", "test", p["cap_test"], "--samples", half, "--first-sample", first)
             graded(stage, name + tail, data, r / kind / f"{name}.jsonl")
         for s in p["seeds"]:
-            replies(stage, f"s{s}{tail}", f"{needs} t{s}", 2.6 * scale, data, r / kind / f"s{s}.jsonl", "test", p["cap_test"],
+            replies(stage, f"s{s}{tail}", f"{needs} t{s}", 2.6 * scale + extra, data, r / kind / f"s{s}.jsonl", "test", p["cap_test"],
                     "--samples", p["samples"], "--model", k / f"s{s}/merged")
             graded(stage, f"s{s}{tail}", data, r / kind / f"s{s}.jsonl")
 
+    trained = (*of_train, "--samples", p["train"]["rollouts"], "--labels", r / "train/labels.jsonl")
     for s in p["seeds"]:
-        add("study", f"t{s}", "card", "registered", 1.0, "settle_train", *of_train, "--labels", r / "train/labels.jsonl", "--out", k / f"s{s}", "--seed", s)
+        add("study", f"t{s}", "card", "registered", 1.0, "settle_train", *trained, "--out", k / f"s{s}", "--seed", s)
         scored.append(f"s{s}={k / f's{s}/merged'}")
-    arms("study", "test", "registered", 1.0)
+    arms("study", "test", "registered", 1.0, 0.3)
     data = lists / "test.jsonl"
-    replies("study", "confsft", "registered", 3.0, data, r / "test/confsft.jsonl", "test", p["cap_test"], "--samples", p["samples"],
+    replies("study", "confsft", "registered", 3.3, data, r / "test/confsft.jsonl", "test", p["cap_test"], "--samples", p["samples"],
             "--model", c.CONFSFT[0], "--revision", c.CONFSFT[1])
     graded("study", "confsft", data, r / "test/confsft.jsonl")
+    add("study", "t.weak", "card", "registered", 1.0, "settle_train", *trained, "--out", k / "weak", "--seed", 0, "--stop-weight", p["weak"])
+    for name, needs, more in (("weak", "t.weak", ("--model", k / "weak/merged")), ("brief", "registered", ("--concise",))):      # the side arms
+        replies("study", name, needs, 1.6, data, r / f"test/{name}.jsonl", "test", p["cap_test"], "--samples", p["side_samples"], "--bucket", "8-32k", *more)
+        graded("study", name, data, r / f"test/{name}.jsonl")
     scored.append("confsft=" + "@".join(c.CONFSFT))
     of_base = ("--data", data, "--replies", r / "test/base_a.jsonl")
     add("study", "test.read", "card", "base_a", 0.9, "settle_labels", "read", *of_base, "--out", r / "test", "--bucket", "8-32k", "--samples", p["signal_samples"])
@@ -151,25 +176,64 @@ def jobs():
     add("study", "score", "card", " ".join(["test.label"] + [f"t{s}" for s in p["seeds"]]), 0.9, "settle_score", *of_base,
         "--labels", r / "test/labels.jsonl", "--out", r / "test/scores", *scored)
     graded_ = " ".join(f"{n}.grades" for n in states)
-    add("study", "cap", "card", f"base_a base_b {graded_}", 0.8, "settle_cap", "--data", data, "--base", r / "test/base_a.jsonl", r / "test/base_b.jsonl",
-        "--state", *(r / f"test/{n}.grades.jsonl" for n in states), "--out", r / "test/cap.jsonl")
-    graded("study", "cap", data, r / "test/cap.jsonl")
+    for name, at in (("cap", "token"), ("cap_paragraph", "paragraph")):
+        add("study", name, "card", f"base_a base_b {graded_}", 0.8, "settle_cap", "--data", data, "--base", r / "test/base_a.jsonl", r / "test/base_b.jsonl",
+            "--state", *(r / f"test/{n}.grades.jsonl" for n in states), "--out", r / f"test/{name}.jsonl", "--at", at)
+        graded("study", name, data, r / f"test/{name}.jsonl")
     add("study", "labels.report", "cpu", "test.fresh.grades base_a.grades train.fresh.grades train.grades", 0.01, "settle_report", "labels")
-    add("study", "verdict", "cpu", f"base_a.grades base_b.grades {graded_} confsft.grades cap.grades score labels.report", 0.05, "settle_report", "verdict")
+    add("study", "verdict", "cpu", f"base_a.grades base_b.grades {graded_} confsft.grades weak.grades brief.grades "
+        "cap.grades cap_paragraph.grades score labels.report", 0.05, "settle_report", "verdict")
 
     # ---- more
     rounds("more", "test2", "verdict", (2.4, 2.4, 0.6, 0.3), "screen", "test", p["cap_test"])
-    arms("more", "test2", "test2.list", 0.75)
+    add("more", "test2.disjoint", "cpu", "test2.list", 0.05, "settle_lists", "disjoint", "test2")
+    arms("more", "test2", "test2.disjoint", 0.75, 0)
     both = [r / kind for kind in ("test", "test2")]
-    add("more", "cap.more", "card", " ".join(["base_a.more", "base_b.more"] + [f"{n}.more.grades" for n in states]), 0.9, "settle_cap",
-        "--data", *(lists / f"{n}.jsonl" for n in ("test", "test2")), "--base", *(f / f"base_{x}.jsonl" for f in both for x in "ab"),
-        "--state", *(f / f"{n}.grades.jsonl" for f in both for n in states), "--out", r / "test2/cap.jsonl")
-    add("more", "cap.more.join", "cpu", "cap.more", 0.01, "settle_lists", "join")
-    graded("more", "cap.more", lists / "both.jsonl", r / "test2/cap.jsonl")
-    table["cap.more.grades"].needs.append("cap.more.join")
-    add("more", "verdict.more", "cpu", " ".join(["base_a.more.grades", "base_b.more.grades", "cap.more.grades"] + [f"{n}.more.grades" for n in states]),
+    add("more", "both", "cpu", "test2.disjoint", 0.01, "settle_lists", "join")
+    for name, at in (("cap", "token"), ("cap_paragraph", "paragraph")):
+        add("more", f"{name}.more", "card", " ".join(["both", "base_a.more", "base_b.more"] + [f"{n}.more.grades" for n in states]), 0.8, "settle_cap",
+            "--data", *(lists / f"{n}.jsonl" for n in ("test", "test2")), "--base", *(f / f"base_{x}.jsonl" for f in both for x in "ab"),
+            "--state", *(f / f"{n}.grades.jsonl" for f in both for n in states), "--out", r / f"test2/{name}.jsonl", "--at", at,
+            "--seen", r / f"test/{name}.tries.jsonl")          # the short buckets have nothing new: their cut replies are used again
+        graded("more", f"{name}.more", lists / "both.jsonl", r / f"test2/{name}.jsonl")
+    add("more", "verdict.more", "cpu", " ".join(["base_a.more.grades", "base_b.more.grades", "cap.more.grades", "cap_paragraph.more.grades"] + [f"{n}.more.grades" for n in states]),
         0.05, "settle_report", "verdict", "--second")
     return listed
+
+
+def files_of(script):
+    """The script and every file of this repository it imports or runs, as program text."""
+    found, open_ = {}, [HERE / script]
+    while open_:
+        path = open_.pop()
+        if path in found or not path.exists():
+            continue
+        found[path] = c.program(path)
+        source = path.read_text(encoding="utf-8")
+        names = [(a, n.split(" as ")[0].strip()) for a, many in re.findall(r"from (stopping|evaluation) import ([\w, ]+)", source) for n in many.split(",")]
+        names += re.findall(r"from (stopping|evaluation)\.(\w+) import", source)
+        open_ += [HERE / a / f"{n}.py" for a, n in names]
+        open_ += [path.with_name(f"{n}.py") for n in re.findall(r"^\s*from (\w+) import", source, re.M)]          # inside the sandbox
+        open_ += [HERE / a / n for n in re.findall(r'"(\w+\.py)"', source) for a in ("stopping", "evaluation")]     # run as a program
+    return [[path.relative_to(HERE).as_posix(), text] for path, text in sorted(found.items())]
+
+
+def report(job):
+    return job.command[0].endswith("settle_report.py")
+
+
+def fingerprints(listed):
+    """job name -> what its result depends on. Reports pass on what they build on, not their own code: a corrected table
+    does not make the replies behind it old."""
+    code, own, passed = {}, {}, {}
+    for job in listed:
+        script = job.command[0]
+        if script not in code:
+            code[script] = c.fingerprint(files_of(script))
+        below = [passed[n] for n in job.needs]
+        own[job.name] = c.fingerprint(job.command, code[script], c.PLAN, c.SAMPLING, c.MODEL, c.MODEL_REVISION, below)
+        passed[job.name] = c.fingerprint(below) if report(job) else own[job.name]
+    return own
 
 
 def behind(listed):
@@ -241,43 +305,79 @@ class Runner:
     DRILL = {"base_a": lambda: len(c.read_rows(c.ROOT / "test/base_a.jsonl")) >= 3,
              "t0": lambda: (c.CKPT / "s0/state.pt").exists()}
 
-    def __init__(self, stages, cards):
+    def __init__(self, stages, cards, reason=None, only=None):
         self.all = jobs()
-        self.mine = [j for j in self.all if j.stage in stages]
+        self.mine = [j for j in self.all if j.stage in stages and (only is None or j.name in only)]
         self.cards, self.free = cards, list(cards)
+        self.tight = cores() - 4 * len(cards) < 4       # too few cores to judge programs beside working cards
         self.rank = behind(self.mine)
         self.running, self.tries, self.failed, self.released = {}, collections.Counter(), None, set()
         self.drills = dict(self.DRILL) if c.SMOKE else {}
         for name in ("done", "logs"):
             (c.ROOT / name).mkdir(parents=True, exist_ok=True)
+        self.prints = fingerprints(self.all)
+        self.accept(reason)
+
+    def marker(self, name):
+        path = c.ROOT / "done" / name
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+    def mark(self, name, state, **more):
+        c.write_rows(c.ROOT / "done" / name, [{"state": state, "fingerprint": self.prints[name], "commit": commit(), **more}])
 
     def done(self, name):
-        return (c.ROOT / "done" / name).exists()
+        return self.marker(name).get("state") == "done"
+
+    def accept(self, reason):
+        """Results of another version are used again only for a reason that stays on record."""
+        old = [j for j in self.all if self.marker(j.name) and self.marker(j.name)["fingerprint"] != self.prints[j.name]]
+        for job in [j for j in old if report(j)]:
+            (c.ROOT / "done" / job.name).unlink()
+            if job not in self.mine:
+                self.mine.insert(0, job)        # made again in this stage
+        self.mine.sort(key=self.all.index)
+        self.rank = behind(self.mine)
+        old = [j.name for j in old if not report(j)]
+        if not old:
+            return
+        if not reason:
+            raise SystemExit(f"{len(old)} jobs were done with other code, settings or models than the ones here now: {', '.join(old[:12])}{' ...' if len(old) > 12 else ''}\n"
+                             "Start in new folders (SETTLE_ROOT, SETTLE_CKPT), or, if the change cannot matter for them, start again with --accept \"why\"."
+                             + (f" A smoke run: just delete {c.ROOT} and {c.CKPT}." if c.SMOKE else ""))
+        with (c.ROOT / "accepted.tsv").open("a", encoding="utf-8") as stream:
+            for name in old:
+                before = self.marker(name)
+                stream.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M}\t{name}\tmade at {before.get('commit')}, used at {commit()}\t{reason}\n")
+                self.mark(name, before["state"], hours=before.get("hours"), accepted=reason)
+        stamp(f"{len(old)} jobs of another version accepted: {reason}")
 
     def log(self, job):
         return c.ROOT / "logs" / f"{job.name}.log"
 
     def fits(self, job):
+        # programs judged on a machine without free cores fail for lack of time: there, cards and judge take turns
         kinds = [j.kind for j, *_ in self.running.values()]
         if job.kind == "card":
-            return bool(self.free)
+            return bool(self.free) and not (self.tight and "judge" in kinds)
         if job.kind == "judge":
-            # programs judged on a machine without free cores fail for lack of time: then wait until the cards are quiet
-            return "judge" not in kinds and (cores() - 4 * len(self.cards) >= 4 or "card" not in kinds)
+            return "judge" not in kinds and not (self.tight and "card" in kinds)
         return kinds.count("cpu") < 2
 
     def start(self, job):
-        environment = dict(os.environ, PYTHONUNBUFFERED="1", VLLM_USE_FLASHINFER_SAMPLER="0", BASE_MODEL=c.MODEL)
+        environment = dict(os.environ, PYTHONUNBUFFERED="1", VLLM_USE_FLASHINFER_SAMPLER="0", BASE_MODEL=c.MODEL, ATTEMPT=str(c.ATTEMPT))
+        if job.name not in ONLINE:
+            environment.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_DATASETS_OFFLINE="1")
         command, card = [sys.executable] + job.command, None
         if job.kind == "card":
             card = self.free.pop(0)
             environment["CUDA_VISIBLE_DEVICES"] = card
-            command = ["bash", "-c", 'source chains/gpu_wait.sh; settle; exec "$@"', "job"] + command
+            command = ["bash", "-c", 'source chains/gpu_wait.sh; settle || exit 75; exec "$@"', "job"] + command
         else:
             environment["CUDA_VISIBLE_DEVICES"] = ""
-            busy = sum(j.kind == "card" for j, *_ in self.running.values())
-            environment.setdefault("JUDGE_WORKERS", str(max(2, min(12, cores() - 4 * busy))))
+            # four cores stay free for every card, working now or not: one may start while this runs
+            environment.setdefault("JUDGE_WORKERS", str(max(2, min(12, cores() - (0 if self.tight else 4 * len(self.cards))))))
         self.tries[job.name] += 1
+        self.mark(job.name, "started")
         stream = self.log(job).open("ab")
         process = subprocess.Popen(command, cwd=HERE, env=environment, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
         stream.close()
@@ -302,7 +402,7 @@ class Runner:
             self.end(name, "killed", "drill")
             self.tries[name] -= 1
             return stamp(f"{name}: killed on purpose (smoke run), it has to go on where it was")
-        silent = job.kind == "card" and time.time() - max(started, self.log(job).stat().st_mtime) > SILENT
+        silent = code is None and time.time() - max(started, self.log(job).stat().st_mtime) > SILENT.get(job.kind, SILENT_ELSE)
         if code is None and not silent:
             return
         if silent:
@@ -310,7 +410,7 @@ class Runner:
             code = "silent"
         job, hours = self.end(name, code)
         if code == 0:
-            (c.ROOT / "done" / name).write_text(f"{hours:.3f}\n")
+            self.mark(name, "done", hours=round(hours, 3))
             last = [line for line in self.log(job).read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()][-1:]
             stamp(f"{name} done in {60 * hours:.0f} min{': ' + last[0][:160] if last and job.kind != 'card' else ''}")
         elif self.tries[name] < 2:
@@ -321,10 +421,10 @@ class Runner:
     def idle_cards(self):
         """Says once for each card that no job of this stage will need it any more."""
         left = sum(j.kind == "card" and not self.done(j.name) for j in self.mine)
-        for card in self.free[:max(0, len(self.cards) - left)]:
-            if card not in self.released:
-                self.released.add(card)
-                stamp(f"card {card} is not needed any more in this stage")
+        for card in self.free[:max(0, len(self.cards) - len(self.released) - left)]:
+            self.released.add(card)
+            self.free.remove(card)
+            stamp(f"card {card} is not needed any more in this stage")
 
     def run(self):
         missing = [n for j in self.mine for n in j.needs if not self.done(n) and n not in {x.name for x in self.mine}]
@@ -338,6 +438,8 @@ class Runner:
                         if all(self.done(n) for n in job.needs) and self.fits(job):
                             self.start(job)
                 if not self.running:
+                    if waiting and not self.failed:
+                        raise SystemExit(f"nothing runs and nothing can start, but these are not done: {', '.join(j.name for j in waiting)}")
                     break
                 time.sleep(1 if c.SMOKE else 5)
                 for name in list(self.running):
@@ -364,6 +466,25 @@ def ledger():
     return ", ".join(f"{s} {table[s]:.1f} h" for s in STAGES if table[s]) + f"; together {sum(table.values()):.1f} h"
 
 
+def commit():
+    return subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=HERE).stdout.strip()
+
+
+def attempt():
+    """The number of this replication, kept in <root>/attempt; a repeat needs a failed attempt before it."""
+    if not 1 <= c.ATTEMPT <= 3:
+        raise SystemExit("the replication may be repeated twice at most (PREREGISTRATION.md): ATTEMPT is 1, 2 or 3")
+    note = c.ROOT / "attempt"
+    before = int(note.read_text()) if note.exists() else 1
+    if c.ATTEMPT < before:
+        raise SystemExit(f"attempt {before} has begun, there is no way back to {c.ATTEMPT}")
+    if c.ATTEMPT > before:
+        gate = c.ROOT / f"gate{'' if before == 1 else before}.json"
+        if c.ATTEMPT != before + 1 or not gate.exists() or json.loads(gate.read_text())["passed"]:
+            raise SystemExit(f"attempt {c.ATTEMPT} needs a failed attempt {c.ATTEMPT - 1} in {c.ROOT}")
+        note.write_text(str(c.ATTEMPT))
+
+
 def show(*names):
     for name in names:
         path = c.ROOT / name
@@ -378,21 +499,30 @@ def preflight():
     if lost:
         raise SystemExit(f"missing Python packages: {', '.join(lost)} (pip install \"math-verify[antlr4_13_2]\" pandas pyarrow psutil; the rest: chains/setup.sh)")
     from stopping.code_tasks import self_test
+    if os.environ.get("SANDBOX") == "user" and not c.SMOKE:
+        raise SystemExit("SANDBOX=user leaves the network open to model-written programs: this study needs bubblewrap")
     trouble = self_test()
     if trouble:
         raise SystemExit(f"the sandbox for programs does not work here: {trouble}")
+    from stopping.settle_judge import isolated
+    trouble = isolated()
+    if trouble and os.environ.get("SANDBOX") != "user":
+        raise SystemExit(f"the sandbox for programs is not tight here: {trouble}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("stage", choices=STAGES + ("plan", "all"))
+    parser.add_argument("stage", choices=STAGES + ("plan", "prepare", "all"))
     parser.add_argument("--cards", default="0", help="Card numbers, e.g. 0,1")
+    parser.add_argument("--accept", metavar="WHY", help="Use results made by another version of the code; the reason is kept and printed")
     a = parser.parse_args()
     os.chdir(HERE)
     if a.stage == "plan":
         return show_plan()
     if a.stage == "all" and not c.SMOKE:
         raise SystemExit("\"all\" is for smoke runs only: the real stages have decisions between them")
+    if not c.SMOKE and c.MODEL != "Qwen/Qwen3-4B":
+        raise SystemExit(f"BASE_MODEL is {c.MODEL}: the registered study is about Qwen/Qwen3-4B")
     preflight()
     c.ROOT.mkdir(parents=True, exist_ok=True)
     import fcntl
@@ -403,22 +533,26 @@ def main():
         raise SystemExit("this study is already running here")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
     if a.stage == "more" and not c.SMOKE:
-        import json
         if json.loads((c.ROOT / "first_look.json").read_text())["verdict"] != "UNDECIDED":
             raise SystemExit("the first look was not UNDECIDED: as registered, there is no second one")
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    attempt()
     changed = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True).stdout.strip()
     stamp(f"stage {a.stage}{' (SMOKE: nothing here is a result)' if c.SMOKE else ''}, {c.MODEL}, cards {a.cards}, {cores()} cores, "
-          f"code at {commit}{' with uncommitted changes' if changed else ''}")
+          f"code at {commit()}{' with uncommitted changes' if changed else ''}")
+    if changed and not c.SMOKE:
+        raise SystemExit(f"commit these changes first, or no one can say later what ran:\n{changed}")
     try:
-        Runner(STAGES if a.stage == "all" else (a.stage,), a.cards.split(",")).run()
+        if a.stage == "prepare":
+            Runner(("check",), [], a.accept, only=ONLINE).run()
+        else:
+            Runner(STAGES if a.stage == "all" else (a.stage,), a.cards.split(","), a.accept).run()
     finally:
         stamp(f"card hours so far: {ledger()}")
     stamp(f"stage {a.stage} finished")
     if a.stage in ("check", "all"):
-        show("where.txt", "form.json", "logs/gate.log")
+        show("where.txt", "form.json", f"logs/gate{c.TRY}.log")
     if a.stage in ("bank", "all"):
-        show("logs/train.list.log", "logs/test.list.log")
+        show("labels.train.md", "logs/train.list.log", "logs/test.list.log", "logs/test.disjoint.log")
     if a.stage in ("study", "all"):
         show("labels.md", "first_look.md")
     if a.stage in ("more", "all"):

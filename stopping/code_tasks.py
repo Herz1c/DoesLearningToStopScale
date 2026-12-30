@@ -88,10 +88,14 @@ def sandbox_command(worker=None):
     while link.is_symlink():
         link = Path(os.path.normpath(link.parent / os.readlink(link)))
         paths += [link.parent.parent, link.parent.parent.resolve()]
-    hidden = (Path("/home"), Path("/mnt"), Path("/root"), Path("/tmp"))
+    hidden = [Path("/home"), Path("/mnt"), Path("/root"), Path("/tmp")]
+    # where rented machines keep data and keys (2026-12-30)
+    hidden += [p for p in map(Path, ("/workspace", "/data", "/scratch", "/media", "/srv", "/run/secrets")) if p.is_dir() and not p.is_symlink()]
     command = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
                "--ro-bind", "/", "/", "--tmpfs", "/home", "--tmpfs", "/mnt", "--tmpfs", "/root",
                "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    for path in hidden[4:]:
+        command += ["--tmpfs", str(path)]
     for path in dict.fromkeys(paths):
         if path.exists() and any(h == path or h in path.parents for h in hidden):
             command += ["--ro-bind", str(path), str(path)]

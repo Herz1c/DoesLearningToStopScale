@@ -5,7 +5,8 @@
     python stopping/settle_generate.py ... --model checkpoints/settle/s0/merged --force-capped
 
 A question row may say itself which samples it wants ("want": [first, count]); otherwise --first-sample and
---samples hold for all. Replies already in the file are not made again. When nothing is left the engine is not
+--samples hold for all, up to the row's own limit ("most"). The file remembers model, sampling and cap: another model's
+replies are refused. Replies already in the file are not made again. When nothing is left the engine is not
 even loaded. Questions with long base thinking go first: at the end of a run the card then waits for short
 replies, not for a single long one.
 
@@ -26,10 +27,21 @@ from evaluation import chat  # noqa: E402
 from stopping import settle_common as c  # noqa: E402
 
 
+CONCISE = "Think as briefly as you can: only the steps you need, and answer as soon as you are sure."
+
+
+def asked(row, concise):
+    """The question's messages, with the request to be brief at the end of the last one."""
+    if not concise:
+        return row["prompt"]
+    *before, last = row["prompt"]
+    return [*before, {**last, "content": last["content"] + "\n\n" + CONCISE}]
+
+
 def wanted(rows, first, count):
     for row in sorted(rows, key=lambda r: -r.get("base_thinking", 0)):
         start, number = row.get("want", (first, count))
-        for sample in range(start, start + number):
+        for sample in range(start, min(start + number, row.get("most", start + number))):
             yield row, sample
 
 
@@ -70,11 +82,15 @@ def main():
     parser.add_argument("--revision")
     parser.add_argument("--purpose", help="Part of the seed (default: the sampling's name). Screening has its own, so that "
                                           "the replies a question was chosen by never return as measurements")
+    parser.add_argument("--bucket", help="Only the questions of this length bucket")
+    parser.add_argument("--concise", action="store_true", help="Ask for brief thinking in the prompt (a side arm of the study)")
     parser.add_argument("--force-capped", action="store_true")
     parser.add_argument("--form", type=Path, default=c.ROOT / "form.json")
     arguments = parser.parse_args()
 
-    rows = c.read_rows(arguments.data)
+    rows = [r for r in c.read_rows(arguments.data) if not arguments.bucket or r["bucket"] == arguments.bucket]
+    c.claim(arguments.out, model=c.model_identity(arguments.model, arguments.revision), sampling=c.SAMPLING[arguments.sampling],
+            cap=arguments.cap, seeds=arguments.purpose or arguments.sampling, added=CONCISE if arguments.concise else "")
     have = c.keyed(c.read_rows(arguments.out), arguments.out)
     todo = [(r, s) for r, s in wanted(rows, arguments.first_sample, arguments.samples) if (r["id"], s) not in have]
     forced = c.keyed(c.read_rows(forced_path(arguments.out)))
@@ -86,7 +102,7 @@ def main():
 
     tokenizer = c.tokenizer_of()
     close_id = chat.think_ids(tokenizer)[1]
-    prompts = {r["id"]: chat.prompt_ids(tokenizer, r["prompt"]) for r in rows}
+    prompts = {r["id"]: chat.prompt_ids(tokenizer, asked(r, arguments.concise)) for r in rows}
     engine = c.Stream(arguments.cap + max(map(len, prompts.values())) + 64, c.seqs_for(arguments.cap),
                       arguments.model, arguments.revision)
     questions = {r["id"]: r for r in rows}

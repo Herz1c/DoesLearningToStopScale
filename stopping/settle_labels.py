@@ -9,9 +9,13 @@
 read    X/reads.jsonl: per chain the boundaries, the forced answer at each, and the one at the chain's own end. The
         prefixes of one chain are asked for one after the other, so the engine's cache computes each token once.
 label   X/labels.jsonl: per chain "cuts" and "y" (1 = stop: this and every later answer equals the last one).
-        Programs count as equal when they pass exactly the same tests; right or wrong plays no part.
+        Programs count as equal when they pass exactly the same tests; one that passes none equals nothing, like an empty
+        answer. Otherwise right or wrong plays no part. "right" and "right_end" say whether each forced answer is right, "open"
+        and "open_end" whether it ended before it was complete, "zero_end" whether the last program passes no test: only
+        the reports read these, never the training.
 fresh   X/fresh.jsonl: replies in the usual form (thinking up to the first "stop" boundary, </think>, an answer in
-        the model's own words), graded like any other by stopping/settle_grade.py. Describes the labels; trains nothing.
+        the model's own words), graded like any other by stopping/settle_grade.py. Only chains that have such a boundary:
+        one without it has no early stop to describe. Describes the labels; trains nothing.
 """
 
 import argparse
@@ -20,7 +24,6 @@ import hashlib
 import json
 from pathlib import Path
 import random
-import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -28,7 +31,6 @@ from evaluation import chat  # noqa: E402
 from stopping import settle_common as c  # noqa: E402
 
 FORM = c.ROOT / "form.json"
-WORKER = str(Path(__file__).resolve().parents[1] / "evaluation" / "lcb_all_worker.py")
 JUDGE_BATCH = 600
 
 
@@ -38,9 +40,13 @@ def form():
 
 # ---- before training -----------------------------------------------------------------------------------------
 
+def probe_replies():
+    return [r for name in ("calibration", "replies") for r in c.read_rows(c.ROOT / "probe" / f"{name}.jsonl")]
+
+
 def where():
     tokenizer, table, kinds = c.tokenizer_of(), collections.Counter(), collections.Counter()
-    for r in c.read_rows(c.ROOT / "probe" / "replies.jsonl"):
+    for r in probe_replies():
         if r["closed"]:
             before = tokenizer.convert_ids_to_tokens(r["token_ids"][max(0, r["thinking_tokens"] - 4):r["thinking_tokens"] - 1])
             text = "".join(before)
@@ -48,7 +54,8 @@ def where():
             kinds["one newline" if newlines == 1 else "two or more" if newlines else "no newline"] += 1
             table[before[-1] if before else "(nothing)"] += 1
     total = sum(kinds.values()) or 1
-    lines = [f"natural </think> in {total} base chains follows:"]
+    source = "the earlier calibration" if c.read_rows(c.ROOT / "probe" / "calibration.jsonl") else "new replies, one per question: the calibration was missing"
+    lines = [f"natural </think> in {total} base chains ({source}) follows:"]
     lines += [f"  {name:12} {100 * n / total:5.1f}%" for name, n in kinds.most_common()] + ["most common token before it:"]
     lines += [f"  {piece!r:14} {100 * n / total:5.1f}%" for piece, n in table.most_common(12)]
     (c.ROOT / "where.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -76,7 +83,7 @@ def run_form():
     tokenizer = c.tokenizer_of()
     questions = {r["id"]: r for r in c.read_rows(c.ROOT / "probe" / "questions.jsonl")}
     chosen, own = [], {}
-    for k, r in enumerate(c.read_rows(c.ROOT / "probe" / "replies.jsonl")):
+    for k, r in enumerate(probe_replies()):
         q = questions[r["id"]]
         if not (r["closed"] and r["finished"]) or q["task"] == "code_io":
             continue
@@ -86,6 +93,8 @@ def run_form():
         rng = random.Random(f"form:{r['id']}:{r['sample']}")
         if own[k]:
             chosen += [(k, q, r["token_ids"][:cut]) for cut in rng.sample(ends, min(3, len(ends)))]
+    if len(chosen) < c.PLAN["form_places"] and not c.SMOKE:
+        raise SystemExit(f"only {len(chosen)} paragraph ends for the choice of the form, {c.PLAN['form_places']} are registered")
     chosen = random.Random("form").sample(chosen, min(c.PLAN["form_places"], len(chosen)))
     prompts = {q["id"]: chat.prompt_ids(tokenizer, q["prompt"]) for _, q, _ in chosen}
     jobs = [((n, name), prompts[q["id"]] + c.closing(tokenizer, ids, name, c.HEADER[q["task"]]), c.read_settings(q["task"]))
@@ -97,8 +106,9 @@ def run_form():
         agree[key[1]].append(c.same_answer(q["task"], c.answer_of(q["task"], output.text), own[k]))
     c.Stream(max(len(j[1]) for j in jobs) + 32, 256).run(jobs, done, "forced forms", len(jobs))
     name, share = choose_form(agree)
-    FORM.write_text(json.dumps({"form": name, "agreement": share, "places": len(chosen)}, indent=1))
-    print(f"{len(chosen)} paragraph ends; agreement with the chain's own answer: as it stands {share['as_is']:.1f}%, "
+    domains = dict(collections.Counter(q["task"] for _, q, _ in chosen))
+    FORM.write_text(json.dumps({"form": name, "agreement": share, "places": len(chosen), "tasks": domains}, indent=1))
+    print(f"{len(chosen)} paragraph ends ({domains}; programs are left out, a short read-out is no program); agreement with the chain's own answer: as it stands {share['as_is']:.1f}%, "
           f"single newline {share['newline']:.1f}% -> {name}")
 
 
@@ -108,9 +118,12 @@ def read(a):
     tokenizer, name = c.tokenizer_of(), form()
     questions = {r["id"]: r for r in c.read_rows(a.data) if not a.bucket or r["bucket"] == a.bucket}
     out = a.out / "reads.jsonl"
+    c.claim(out, form=name, replies=str(a.replies), made=json.loads(Path(f"{a.replies}.made.json").read_text()), headers=c.HEADER,
+            boundaries=[c.PLAN["boundaries"], c.PLAN["code_boundaries"]], tokens=[c.PLAN["read_tokens"], c.PLAN["program_tokens"]])
     have = c.keyed(c.read_rows(out), out)
     chains = [r for key, r in c.keyed(c.read_rows(a.replies), a.replies).items()
               if key not in have and r["id"] in questions and r["sample"] < a.samples]
+    # within a chain the prefixes grow and are asked for in this order; the log shows how much of them came from the cache
     print(f"{out}: {len(have)} chains there, {len(chains)} to go", flush=True)
     if not chains:
         c.appender(out).close()
@@ -131,34 +144,16 @@ def read(a):
     with c.appender(out) as stream:
         def done(key, output):
             r, (cuts, answers) = chains[key[0]], pending[key[0]]
-            answers[key[1]] = c.answer_of(questions[r["id"]]["task"], output.text)
+            task = questions[r["id"]]["task"]
+            answers[key[1]] = (c.answer_of(task, output.text), int(c.cut_off(task, output)))
             if len(answers) == len(cuts):
                 del pending[key[0]]
-                listed = [answers[n] for n in range(len(cuts))]
+                listed, open_ = zip(*(answers[n] for n in range(len(cuts))))
                 stream.write(json.dumps({"id": r["id"], "sample": r["sample"], "end": cuts[-1], "cuts": cuts[:-1],
-                                         "answers": listed[:-1], "terminal": listed[-1]}) + "\n")
+                                         "answers": listed[:-1], "terminal": listed[-1], "open": open_[:-1], "open_end": open_[-1]}) + "\n")
                 stream.flush()
         c.Stream(longest + c.PLAN["program_tokens"] + 64, 256).run(jobs(), done, "forced answers")
     return True
-
-
-def run_all(items, workers):
-    """[(key, program, tests)] -> {key: marks}, in the sandbox, `workers` side by side."""
-    from concurrent.futures import ThreadPoolExecutor
-    from stopping.code_tasks import sandbox_command
-
-    def run(share):
-        payload = "".join(json.dumps({"key": k, "code": p, "tests": t}) + "\n" for k, p, t in share)
-        finished = subprocess.run(sandbox_command(WORKER), input=payload, text=True, capture_output=True)
-        found = {v["key"]: v["passes"] for v in map(json.loads, filter(str.strip, finished.stdout.splitlines()))}
-        if len(found) < len(share):         # a judge that died is no verdict on a program
-            raise RuntimeError(f"the judge returned {len(found)} of {len(share)} verdicts: {finished.stderr.strip()[-300:]}")
-        return found
-    merged = {}
-    with ThreadPoolExecutor(workers) as pool:
-        for part in pool.map(run, [s for s in (items[i::workers] for i in range(workers)) if s]):
-            merged.update(part)
-    return merged
 
 
 def program_key(question, program):
@@ -166,36 +161,31 @@ def program_key(question, program):
 
 
 def judge(questions, reads, out):
-    """Marks of every distinct program (stored as they come). Programs out of time run once more on a third of the
-    workers: time limits on a busy machine are not believed."""
+    """Which tests every distinct program passes (stored as they come)."""
     from stopping.long_tasks import judge_workers
+    from stopping.settle_judge import judge as run_programs, require
     path = out / "verdicts.jsonl"
-    marks = {r["key"]: r["passes"] for r in c.read_rows(path)}
+    seen = {r["key"]: r for r in c.read_rows(path)}
     items = {}
     for r in reads:
         for program in r["answers"] + [r["terminal"]]:
             key = program_key(r["id"], program)
-            if key not in marks:
+            if key not in seen:
                 items[key] = (key, program, questions[r["id"]]["tests"])
     items = list(items.values())
-    print(f"{len(marks)} programs judged, {len(items)} to go", flush=True)
+    print(f"{len(seen)} programs judged, {len(items)} to go", flush=True)
     if items:
-        from stopping.settle_grade import judge_works
-        judge_works()
-    workers = judge_workers()
+        require(judge_workers())
     with c.appender(path) as stream:
         for start in range(0, len(items), JUDGE_BATCH):
             batch = items[start:start + JUDGE_BATCH]
-            found = run_all(batch, workers)
-            slow = [i for i in batch if "T" in found[i[0]]]
-            if slow and workers > 1:
-                found.update(run_all(slow, max(1, workers // 3)))
-            for key, passes in found.items():
-                stream.write(json.dumps({"key": key, "passes": passes}) + "\n")
+            for key, verdict in run_programs(batch, first_failure=False).items():
+                seen[key] = {"key": key, **verdict}
+                stream.write(json.dumps(seen[key]) + "\n")
             stream.flush()
-            marks.update(found)
-            print(f"{start + len(batch)}/{len(items)} programs, {len(slow)} of this batch out of time at first", flush=True)
-    return {key: passes.replace("T", "0") for key, passes in marks.items()}
+            print(f"{start + len(batch)}/{len(items)} programs", flush=True)
+    print("programs:", dict(collections.Counter(v["status"] for v in seen.values())))
+    return {key: v["passes"].replace("T", "0") for key, v in seen.items()}
 
 
 def label(a):
@@ -203,20 +193,26 @@ def label(a):
     reads = c.read_rows(a.out / "reads.jsonl")
     code = [r for r in reads if questions[r["id"]]["task"] == "code_io"]
     marks = judge(questions, code, a.out) if code else {}
-    rows, count = [], collections.defaultdict(lambda: [0, 0, 0, 0])
+    rows, count = [], collections.defaultdict(collections.Counter)
     for r in reads:
         q = questions[r["id"]]
         answers, terminal = r["answers"], r["terminal"]
+        right = lambda answer: c.same_answer(q["task"], answer, str(q["answer"]))  # noqa: E731, B023
         if q["task"] == "code_io":
+            right = lambda answer: set(answer) == {"1"}  # noqa: E731
             answers, terminal = [marks[program_key(r["id"], p)] for p in answers], marks[program_key(r["id"], terminal)]
         y = c.agreement(q["task"], answers, terminal)
-        rows.append({"id": r["id"], "sample": r["sample"], "domain": q["domain"], "end": r["end"], "cuts": r["cuts"], "y": y})
-        for k, value in enumerate((1, len(y), sum(y), not terminal)):
-            count[q["domain"]][k] += value
+        zero = int(q["task"] == "code_io" and "1" not in terminal)
+        rows.append({"id": r["id"], "sample": r["sample"], "domain": q["domain"], "end": r["end"], "cuts": r["cuts"], "y": y,
+                     "right": [int(right(answer)) for answer in answers], "right_end": int(right(terminal)),
+                     "open": r["open"], "open_end": r["open_end"], "zero_end": zero})
+        count[q["domain"]].update(chains=1, places=len(y), stops=sum(y), empty=not terminal, zero=zero, open=r["open_end"], none=not any(y),
+                                  wrong=0 if rows[-1]["right_end"] else sum(y))
     c.write_rows(a.out / "labels.jsonl", rows)
-    for domain, (chains, places, stops, empty) in sorted(count.items()):
-        print(f"{domain:7} {chains:5} chains, {places:6} boundaries, stop at {100 * stops / max(1, places):.1f}%; "
-              f"no answer at the chain's end: {empty}")
+    for domain, n in sorted(count.items()):
+        print(f"{domain:7} {n['chains']:5} chains, {n['places']:6} boundaries, stop at {100 * n['stops'] / max(1, n['places']):.1f}%, "
+              f"{100 * n['wrong'] / max(1, n['stops']):.1f}% of these stops at a wrong last answer; chains without any stop {n['none']}; last answer "
+              f"empty {n['empty']}, cut off {n['open']}, program passing no test {n['zero']}")
 
 
 def fresh(a):
@@ -224,13 +220,14 @@ def fresh(a):
     questions = {r["id"]: r for r in c.read_rows(a.data)}
     replies = c.keyed(c.read_rows(a.replies))
     out = a.out / "fresh.jsonl"
+    c.claim(out, form=name, labels=c.digest(a.out / "labels.jsonl"), sampling=c.SAMPLING["test"], tokens=c.PLAN["answer_tokens"])
     have = c.keyed(c.read_rows(out), out)
     close_id = chat.think_ids(tokenizer)[1]
     jobs, starts = [], {}
     for r in c.read_rows(a.out / "labels.jsonl"):
         key = (r["id"], r["sample"])
-        cut = next((cut for cut, y in zip(r["cuts"], r["y"]) if y), r["end"])
-        if key in have:
+        cut = next((cut for cut, y in zip(r["cuts"], r["y"]) if y), None)
+        if cut is None or key in have:
             continue
         starts[key] = c.closing(tokenizer, replies[key]["token_ids"][:cut], name, c.FULL)
         jobs.append((key, chat.prompt_ids(tokenizer, questions[r["id"]]["prompt"]) + starts[key],

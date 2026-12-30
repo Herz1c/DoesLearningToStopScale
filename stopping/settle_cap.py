@@ -1,13 +1,21 @@
-"""The fixed cap: base replies cut at one budget per length bucket and made to answer. GPU, no training.
+"""The fixed cap: the base model's own replies cut at a thinking budget and made to answer. GPU (short answers only).
 
-    python stopping/settle_cap.py --data L [L2] --base B [B2 ...] --state G [G2 ...] --out runs/settle/test/cap.jsonl
+    python stopping/settle_cap.py --data runs/settle/lists/test.jsonl --base A.jsonl B.jsonl --state G0 G1 G2 \
+        --out runs/settle/test/cap.jsonl [--at paragraph] [--seen runs/settle/test/cap.tries.jsonl]
 
 The budget of a bucket is the thinking length at which the cut replies have the same mean number of generated tokens as
-STATE has there (G: STATE's *.grades.jsonl). A reply whose thinking is shorter than the budget stays as it is. How long
-the forced answers get depends on the budget, so it is found in steps: lengths of the natural answers first, then two
-replies per question, then all of them, and once more if the mean misses its target by over 2%.
+STATE has there (G: STATE's *.grades.jsonl). A reply whose thinking is shorter than the budget stays as it is.
 
-Writes replies in the usual form (for stopping/settle_grade.py) and <out without .jsonl>.budget.json.
+--at token (default) cuts exactly at the budget, in the middle of a sentence if need be. --at paragraph cuts at the last
+paragraph end before it: a fairer opponent, which does not lose for being interrupted at a bad moment.
+
+The mean does not simply rise with the budget: when a reply is no longer cut, its forced answer is replaced by its own, which
+may be shorter. So the mean is worked out for every budget and the closest one is taken, the largest of equally close ones.
+How long forced answers get depends on the budget and is measured: first two replies per question, then all, again until the
+measured mean is within 1% of STATE's (at most six times; only the buckets that still miss). If the long bucket ends more than
+2% away, this stops with an error and there is no verdict: a cap with fewer tokens than STATE would be too easy to beat.
+
+Every cut reply is stored at once in <out>.tries.jsonl; a restart uses them, and --seen those of the first look.
 """
 
 import argparse
@@ -16,26 +24,44 @@ import json
 from pathlib import Path
 import sys
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluation import chat  # noqa: E402
 from stopping import settle_common as c  # noqa: E402
 
 
-def mean_tokens(rows, budget, answer):
-    """Mean generated tokens at a budget. rows: [(thinking, whole reply, group)]; answer: group -> forced length,
-    the closing tokens included."""
-    return sum(total if thinking <= budget else budget + answer[group] for thinking, total, group in rows) / len(rows)
+def cut_at(budget, ends=None):
+    """Where a reply is cut at a budget. ends: its paragraph ends (sorted), None to cut exactly there."""
+    if ends is None or not len(ends) or ends[0] > budget:
+        return budget
+    return int(ends[np.searchsorted(ends, budget, "right") - 1])
+
+
+def means(rows, answer):
+    """Mean generated tokens at every budget 0, 1, ... longest thinking. rows: [(thinking, whole reply, group, paragraph
+    ends or None)]; answer: group -> length of a forced answer, the closing tokens included."""
+    longest = max(r[0] for r in rows)
+    budgets, total = np.arange(longest + 1), np.zeros(longest + 1)
+    for thinking, whole, group, ends in rows:
+        where = budgets[:thinking]
+        if ends is not None and len(ends):
+            index = np.searchsorted(ends, where, "right") - 1
+            where = np.where(index >= 0, np.asarray(ends)[index], where)
+        total[:thinking] += where + answer[group]
+        total[thinking:] += whole
+    return total / len(rows)
 
 
 def budget_for(rows, target, answer):
-    """The largest budget whose mean does not pass the target; above every thinking length when none is needed."""
-    low, high = 0, max(thinking for thinking, _, _ in rows)
-    if mean_tokens(rows, high, answer) <= target:
-        return high
-    while high - low > 1:
-        middle = (low + high) // 2
-        low, high = (middle, high) if mean_tokens(rows, middle, answer) <= target else (low, middle)
-    return low
+    """The budget with the mean closest to the target, the largest of equally close ones; the longest thinking (no cut at
+    all) when STATE spends as much as the base or more."""
+    curve = means(rows, answer)
+    if target >= curve[-1]:
+        return len(curve) - 1
+    miss = np.abs(curve - target)
+    miss[0] = np.inf
+    return int(np.flatnonzero(miss <= miss.min() + 1e-6)[-1])
 
 
 def average(pairs, default):
@@ -52,18 +78,24 @@ def main():
     for name in ("data", "base", "state"):
         parser.add_argument(f"--{name}", type=Path, nargs="+", required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--at", choices=("token", "paragraph"), default="token")
+    parser.add_argument("--seen", type=Path)
     a = parser.parse_args()
-    summary = Path(str(a.out)[:-len(".jsonl")] + ".budget.json")
+    stem = str(a.out)[:-len(".jsonl")]
+    summary, tries = Path(stem + ".budget.json"), Path(stem + ".tries.jsonl")
+    c.claim(a.out, base=[c.digest(p) for p in a.base], state=[c.digest(p) for p in a.state], at=a.at)
     if a.out.exists() and summary.exists():
         print("already there")
         return False
-    questions = {r["id"]: r for path in a.data for r in c.read_rows(path)}
+    questions = {r["id"]: r for path in a.data for r in c.read_rows(path) if r["bucket"] in c.BUCKETS}
     replies = c.keyed([r for path in a.base for r in c.read_rows(path) if r["id"] in questions], "base")
     state = collections.defaultdict(lambda: collections.defaultdict(list))
     for path in a.state:
         for r in c.read_rows(path):
             if r["id"] in questions:
                 state[questions[r["id"]]["bucket"]][r["id"]].append(r["tokens"])
+    if {q for table in state.values() for q in table} != set(questions) or {k[0] for k in replies} != set(questions):
+        raise SystemExit("STATE or the base has no replies to some of the questions: no budget can be set")
     target = {b: sum(sum(v) / len(v) for v in q.values()) / len(q) for b, q in state.items()}
 
     tokenizer = c.tokenizer_of()
@@ -71,47 +103,79 @@ def main():
     form = json.loads((c.ROOT / "form.json").read_text())["form"]
     prompts = {q: chat.prompt_ids(tokenizer, r["prompt"]) for q, r in questions.items()}
     group = {key: (questions[key[0]]["bucket"], questions[key[0]]["domain"]) for key in replies}
+    ends = {key: np.array([k + 1 for k, piece in enumerate(tokenizer.convert_ids_to_tokens(r["token_ids"][:c.thinking_end(r)])) if piece.endswith("ĊĊ")])
+            if a.at == "paragraph" else None for key, r in replies.items()}
     rows = collections.defaultdict(list)
     for key, r in replies.items():
-        rows[group[key][0]].append((c.thinking_end(r), r["tokens"], group[key]))
-    engine = c.Stream(max(len(prompts[k[0]]) + c.thinking_end(r) for k, r in replies.items()) + c.PLAN["answer_tokens"] + 64, 192)
+        rows[group[key][0]].append((c.thinking_end(r), r["tokens"], group[key], ends[key]))
+
+    how = dict(form=form, at=a.at, tokens=c.PLAN["cap_answer"], sampling=c.SAMPLING["test"], base=json.loads(Path(f"{a.base[0]}.made.json").read_text()))
+    c.claim(tries, **how)
+    if a.seen:
+        c.claim(a.seen, **how)
+    known = {(r["id"], r["sample"], r["budget"]): r for path in (a.seen, tries) if path for r in c.read_rows(path)}
+    engine = None
 
     def answered(budget, keys):
         """Replies cut at the budgets: key -> row in the usual form."""
+        nonlocal engine
         starts, made = {}, {}
         for key in keys:
             r, limit = replies[key], budget[group[key][0]]
-            if c.thinking_end(r) > limit:
-                starts[key] = c.closing(tokenizer, r["token_ids"][:limit], form, c.FULL)
+            if c.thinking_end(r) <= limit:
+                made[key] = dict(r, cut=0)
+            elif (*key, limit) in known:
+                made[key] = known[(*key, limit)]
             else:
-                made[key] = dict(r, cut=False)
-
-        def done(key, output):
-            ids = starts[key] + list(output.token_ids)
-            made[key] = {"id": key[0], "sample": key[1], "tokens": len(ids), "closed": True, "cut": True,
-                         "thinking_tokens": ids.index(close_id) + 1, "finished": output.finish_reason == "stop", "token_ids": ids}
-        engine.run(((key, prompts[key[0]] + ids, dict(c.SAMPLING["test"], max_tokens=c.PLAN["answer_tokens"],
-                                                      seed=c.seed_of("cap", *key))) for key, ids in starts.items()),
-                   done, f"cut at {budget}", len(starts))
+                where = cut_at(limit, ends[key])
+                starts[key] = (c.closing(tokenizer, r["token_ids"][:where], form, c.FULL), where, limit)
+        if starts and engine is None:
+            engine = c.Stream(max(len(prompts[k[0]]) + c.thinking_end(r) for k, r in replies.items()) + c.PLAN["cap_answer"] + 64, 192)
+        with c.appender(tries) as stream:
+            def done(key, output):
+                ids, where, limit = starts[key]
+                ids = ids + list(output.token_ids)
+                made[key] = known[(*key, limit)] = {
+                    "id": key[0], "sample": key[1], "budget": limit, "tokens": len(ids), "closed": True, "cut": where,
+                    "thinking_tokens": ids.index(close_id) + 1, "finished": output.finish_reason == "stop", "token_ids": ids}
+                stream.write(json.dumps(made[key]) + "\n")
+                stream.flush()
+            if starts:
+                engine.run(((key, prompts[key[0]] + ids, dict(c.SAMPLING["test"], max_tokens=c.PLAN["cap_answer"], seed=c.seed_of("cap", *key)))
+                            for key, (ids, _, _) in starts.items()), done, f"cut at {budget}", len(starts))
         return made
 
-    def lengths(made, budget):
-        return average([(group[k], r["tokens"] - budget[group[k][0]]) for k, r in made.items() if r["cut"]], 400)
+    def lengths(made):
+        return average([(group[k], r["tokens"] - r["cut"]) for k, r in made.items() if r["cut"]], 400)
 
+    # first guess: a forced answer is as long as a natural one
     answer = average([(group[k], r["tokens"] - r["thinking_tokens"]) for k, r in replies.items() if r["finished"]], 400)
     budget = {b: budget_for(rows[b], target[b], answer) for b in rows}
-    trial = answered(budget, [k for k in replies if k[1] < 2])
-    for attempt in (1, 2):
-        measured = lengths(trial, budget)
-        answer.update(measured)
-        budget = {b: budget_for(rows[b], target[b], answer) for b in rows}
-        trial = answered(budget, list(replies))
-        reached = {b: average([(group[k][0], r["tokens"]) for k, r in trial.items()], 0)[b] for b in rows}
-        if all(abs(reached[b] / target[b] - 1) <= 0.02 or budget[b] >= max(t for t, _, _ in rows[b]) for b in rows):
+    answer.update(lengths(answered(budget, [k for k in replies if k[1] < 2])))
+    best, open_ = {}, set(rows)
+    for _ in range(6):
+        budget.update({b: budget_for(rows[b], target[b], answer) for b in open_})
+        made = answered(budget, [k for k in replies if group[k][0] in open_])
+        answer.update(lengths(made))
+        for b in sorted(open_):
+            mine = {k: r for k, r in made.items() if group[k][0] == b}
+            mean = sum(r["tokens"] for r in mine.values()) / len(mine)
+            uncut = all(not r["cut"] for r in mine.values())       # the base itself: no cap can spend more
+            miss = 0.0 if uncut and target[b] >= mean else abs(mean / target[b] - 1)
+            print(f"{b}: budget {budget[b]}, mean {mean:.0f} tokens, STATE {target[b]:.0f}", flush=True)
+            if b not in best or miss < best[b][0]:
+                best[b] = (miss, budget[b], mean, mine)
+        open_ = {b for b in open_ if best[b][0] > 0.01}
+        if not open_:
             break
-    c.write_rows(a.out, trial.values())
-    summary.write_text(json.dumps({b: {"budget": budget[b], "state_tokens": target[b], "cap_tokens": reached[b],
-                                       "cut": sum(t > budget[b] for t, _, _ in rows[b]) / len(rows[b])} for b in rows}, indent=1))
+    off = [b for b in rows if best[b][0] > 0.02]
+    if off:
+        print(f"no budget within 2% of STATE's tokens for {', '.join(off)}", flush=True)
+    if "8-32k" in off and not c.SMOKE:
+        raise SystemExit("the long bucket is one of them: the arms cannot be compared, so there is no verdict")
+    c.write_rows(a.out, [r for b in rows for r in best[b][3].values()])
+    summary.write_text(json.dumps({b: {"budget": best[b][1], "state_tokens": target[b], "cap_tokens": best[b][2],
+                                       "cut": sum(bool(r["cut"]) for r in best[b][3].values()) / len(rows[b])} for b in rows}, indent=1))
     print(summary.read_text())
     return True
 

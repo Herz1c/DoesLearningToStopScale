@@ -17,10 +17,15 @@ import re
 import sys
 import time
 
+os.environ.setdefault("VLLM_NO_USAGE_STATS", "1")           # vLLM and the Hub client report about the machine otherwise
+os.environ.setdefault("DO_NOT_TRACK", "1")
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluation import chat  # noqa: E402
 
 MODEL = os.environ.get("BASE_MODEL", "Qwen/Qwen3-4B")
+MODEL_REVISION = "1cfa9a7208912126459214e8b04321603b3df60c" if MODEL == "Qwen/Qwen3-4B" else None
 SMOKE = os.environ.get("SMOKE") == "1"
 ROOT = Path(os.environ.get("SETTLE_ROOT", "runs/settle_smoke" if SMOKE else "runs/settle"))
 CKPT = Path(os.environ.get("SETTLE_CKPT", "checkpoints/settle_smoke" if SMOKE else "checkpoints/settle"))
@@ -35,9 +40,10 @@ DEVICE = os.environ.get("SETTLE_DEVICE", "cuda")       # "cpu" only in stopping/
 CONFSFT = ("sudoparsa/ConfSFT-Qwen3-4B", "ca7cc3d57dd491e6ab10293b7fd237b60f44354b")
 
 PLAN = {
-    "short": 2000, "long": 8000,                    # limits of the length buckets (base thinking tokens)
+    "short": 2000, "long": 8192,                    # limits of the length buckets (base thinking tokens); the upper one is the
+                                                    # training length, so that no training chain is as long as a "long" question
     "cap_train": 8192, "cap_test": 32768, "cap_math500": 16384,
-    "deep": (8192, 32768), "near": 256,             # the same-question signal: depth of both boundaries, distance
+    "deep": (8192, 32768), "near": (0, 32, 64, 128, 256),       # the same-question signal: depth of both boundaries, distances
     "rep": {"questions": 50, "first": 6, "rollouts": 20, "low": 0.25, "high": 0.75, "round": 100},
     "train": {"math": 250, "code": 125, "choice": 125, "rollouts": 2},
     "test": {"<2k": {"math": 20, "code": 20, "choice": 20}, "2-8k": {"math": 20, "code": 20, "choice": 20},
@@ -46,6 +52,10 @@ PLAN = {
     "candidates": 500,                              # per domain and look: 3 x 500 = the registered 1,500
     "min_long": 100,
     "form_places": 500, "math500": 500, "math500_samples": 4,
+    "unsolved": 8, "unsolved_samples": 4,           # long questions the base missed twice: per domain, replies per arm
+    "min_second": 100, "tight": 32,                 # new long questions a second look needs; the signal's main distance
+    "side_samples": 4, "weak": 0.025,               # replies of the two side arms (long questions only); the weaker stop weight
+    "cap_answer": 4096,                             # the fixed cap's answers may be longer than a label's: in the cap's favour
     "base_samples": 16, "samples": 8, "signal_samples": 8, "seeds": (0, 1, 2),
     "epochs": 3, "read_tokens": 16, "program_tokens": 2048, "answer_tokens": 2048,
     "boundaries": 40, "code_boundaries": 12,
@@ -58,10 +68,12 @@ if SMOKE:
         "test": {b: {"math": 2, "code": 2, "choice": 2} for b in ("<2k", "2-8k", "8-32k")},
         "test2": {"8-32k": {"math": 2, "code": 2, "choice": 2}},
         "candidates": 24, "min_long": 0, "form_places": 40, "math500": 16, "math500_samples": 2,
-        "base_samples": 4, "samples": 2, "signal_samples": 2, "epochs": 1,
+        "unsolved": 1, "unsolved_samples": 2, "min_second": 0, "tight": 128, "side_samples": 2, "cap_answer": 2048, "base_samples": 4, "samples": 2, "signal_samples": 2, "epochs": 1,
     })
 BUCKETS = ("<2k", "2-8k", "8-32k")
 DOMAINS = ("math", "code", "choice")
+ATTEMPT = int(os.environ.get("ATTEMPT") or ((ROOT / "attempt").read_text() if (ROOT / "attempt").exists() else 1))
+TRY = "" if ATTEMPT == 1 else str(ATTEMPT)          # the replication's repeats keep their files apart: rep, rep2, rep3
 
 
 def bucket_of(thinking):
@@ -71,18 +83,20 @@ def bucket_of(thinking):
 # ---- files ---------------------------------------------------------------------------------------------------
 
 def read_rows(path):
-    """Rows of a jsonl file; a missing file is empty. Only the last line may be broken (a job killed while writing)."""
+    """Rows of a jsonl file; a missing file is empty. A row counts once its line has ended: what a killed job left of its
+    last line is no row, even when it happens to be whole - appender() cuts off exactly the same."""
     path = Path(path)
     if not path.exists():
         return []
-    lines = [line for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
     rows = []
-    for k, line in enumerate(lines):
-        try:
-            rows.append(json.loads(line))
-        except json.JSONDecodeError:
-            if k < len(lines) - 1:
-                raise ValueError(f"{path}: line {k + 1} of {len(lines)} is broken")
+    with path.open(encoding="utf-8", newline="\n") as stream:
+        for k, line in enumerate(stream):
+            if not line.endswith("\n") or not line.strip():
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                raise ValueError(f"{path}: line {k + 1} is broken") from None
     return rows
 
 
@@ -117,8 +131,59 @@ def keyed(rows, name=""):
     return table
 
 
+def remove(path):
+    """Deletes a file or folder of this study, and nothing outside its two folders."""
+    import shutil
+    path = Path(path).resolve()
+    if not any(root.resolve() in path.parents for root in (ROOT, CKPT)):
+        raise SystemExit(f"{path} is not inside {ROOT} or {CKPT}: not deleted")
+    if path.is_dir():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def claim(path, **settings):
+    """Remembers next to a file what it is made with, and refuses to go on with a file made otherwise: replies of two
+    models or two settings never end up in one file."""
+    note = Path(str(path) + ".made.json")
+    settings = json.loads(json.dumps(settings, default=str))
+    if note.exists():
+        before = json.loads(note.read_text(encoding="utf-8"))
+        if before != settings:
+            changed = [k for k in sorted(before.keys() | settings.keys()) if before.get(k) != settings.get(k)]
+            raise SystemExit(f"{path} was made with other settings ({', '.join(changed)}). Move it away or use another SETTLE_ROOT")
+        return
+    if Path(path).exists() and Path(path).stat().st_size:
+        raise SystemExit(f"{path} is there, but not what it was made with ({note.name} is missing)")
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(json.dumps(settings, indent=1), encoding="utf-8")
+
+
+def model_identity(model=None, revision=None):
+    """What a model is, not where it lies: name and commit, or the fingerprint of the training that made it."""
+    if not model:
+        return [MODEL, MODEL_REVISION]
+    made = Path(model).parent / "done.json"
+    return ["trained", json.loads(made.read_text())["fingerprint"]] if made.exists() else [str(model), revision]
+
+
+def program(path):
+    """A Python file as what it does: comments, docstrings and layout do not count."""
+    import ast
+    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and node.body and ast.get_docstring(node, clean=False) is not None:
+            node.body = node.body[1:] or [ast.Pass()]
+    return ast.dump(tree)
+
+
+def fingerprint(*parts):
+    return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
 def seed_of(*parts):
@@ -135,7 +200,7 @@ def question_id(domain, prompt):
 @functools.lru_cache(maxsize=2)
 def tokenizer_of(name=MODEL):
     from transformers import AutoTokenizer
-    return AutoTokenizer.from_pretrained(name)
+    return AutoTokenizer.from_pretrained(name, revision=MODEL_REVISION if name == MODEL else None)
 
 
 class Stream:
@@ -146,11 +211,13 @@ class Stream:
     def __init__(self, longest, max_seqs, model=None, revision=None, memory=0.90):
         os.environ.setdefault("VLLM_USE_FLASHINFER_SAMPLER", "0")
         from vllm import LLM
-        model = str(model or MODEL)
+        model, revision = (str(model), revision) if model else (MODEL, MODEL_REVISION)
         self.max_seqs = max_seqs
-        self.llm = LLM(model=model, revision=revision, tokenizer=MODEL, enable_prefix_caching=True,
+        # without its own revision vLLM looks for the tokenizer at the model's: a commit the tokenizer's repository does not have
+        self.llm = LLM(model=model, revision=revision, tokenizer=MODEL,
+                       tokenizer_revision=MODEL_REVISION or (None if Path(MODEL).exists() else "main"), enable_prefix_caching=True,
                        gpu_memory_utilization=memory, seed=0, max_model_len=min(40960, longest + 64),
-                       max_num_seqs=max_seqs, **chat.engine_options(model))
+                       max_num_seqs=max_seqs, **chat.engine_options(model, revision))
 
     def run(self, jobs, done, label="", total=None):
         """jobs: iterable of (key, prompt token ids, sampling settings)."""
@@ -158,6 +225,7 @@ class Stream:
         from vllm.sampling_params import RequestOutputKind
         engine, waiting, jobs = self.llm.llm_engine, {}, iter(jobs)
         started, spoke, tokens, finished, number, more = time.monotonic(), time.monotonic(), 0, 0, 0, True
+        asked, cached, said = 0, 0, 0
         while more or waiting:
             while more and len(waiting) < 2 * self.max_seqs:
                 job = next(jobs, None)
@@ -175,16 +243,20 @@ class Stream:
                     done(waiting.pop(output.request_id), output.outputs[0])
                     finished += 1
                     tokens += len(output.outputs[0].token_ids)
-            if time.monotonic() - spoke > 60 or not (more or waiting):       # also the sign of life the chain looks for
-                spoke, seconds = time.monotonic(), time.monotonic() - started
+                    asked += len(output.prompt_token_ids or ())
+                    cached += getattr(output, "num_cached_tokens", None) or 0
+            # the chain takes silence for a hang, so this speaks only when a reply was finished since it last did
+            if (time.monotonic() - spoke > 60 and finished > said) or not (more or waiting):
+                spoke, seconds, said = time.monotonic(), time.monotonic() - started, finished
                 print(f"{label}: {finished}{f'/{total}' if total else ''} replies, {tokens / 1e6:.2f} M tokens, "
-                      f"{seconds / 60:.0f} min, {tokens / max(1, seconds):.0f} tokens/s", flush=True)
+                      f"{seconds / 60:.0f} min, {tokens / max(1, seconds):.0f} tokens/s, {100 * cached / max(1, asked):.0f}% of the prompts from the cache", flush=True)
         return tokens, time.monotonic() - started
 
 
 def seqs_for(cap):
-    """Replies at once: as many as the card's memory holds at typical lengths without pushing any out."""
-    return 256 if cap <= 8192 else 192 if cap <= 16384 else 128
+    """Replies at once. Qwen3-4B keeps 147 kB per token (36 layers x 8 heads x 128 x 2 x 2 bytes), about 115 GB of an H200
+    are left for that: 780,000 tokens. Replies of 17,000 tokens are half written on average, so 80 of them fill 680,000."""
+    return 256 if cap <= 8192 else 192 if cap <= 16384 else 80
 
 
 # ---- boundaries ----------------------------------------------------------------------------------------------
@@ -270,11 +342,26 @@ def answer_of(task, text):
     return text.split("\n")[0].strip()          # 16 tokens were not enough to close the box
 
 
+def cut_off(task, output):
+    """Did the short read-out end before its answer did? Two such answers can look alike by accident; they are counted."""
+    if task == "multiple_choice":
+        return False
+    if task == "code_io":
+        return output.finish_reason == "length"
+    depth = 1
+    for letter in output.text:
+        depth += (letter == "{") - (letter == "}")
+        if depth == 0:
+            return False
+    return True
+
+
 @functools.lru_cache(maxsize=200_000)
 def same_answer(task, a, b):
     """Same answer whatever its form; an empty one equals nothing. Programs are compared by the tests they pass
-    (stopping/settle_labels.py --judge puts that in place of the program)."""
-    if not a or not b:
+    (stopping/settle_labels.py puts those marks in place of the program). One that passes no test says nothing about what the
+    model has settled on - two broken programs are not the same answer - so it counts like an empty one."""
+    if not a or not b or (task == "code_io" and "1" not in a):
         return False
     if a == b:
         return True
