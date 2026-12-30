@@ -25,6 +25,7 @@ jobs:
         run: |
           pip install -q torch==2.14.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q "transformers==5.22.*" "peft==0.21.*" "math-verify[antlr4_13_2]" pandas pyarrow psutil
+      - run: pip install -q "flash-linear-attention==0.6.0" triton      # as on the GPU machine: its kernels do not run on a processor
       - run: python stopping/short_test.py
   smoke:
     runs-on: ubuntu-24.04
@@ -62,6 +63,7 @@ jobs:
       - run: python stopping/short_train.py --check --out checkpoints/short_smoke/check
       - run: python stopping/short_check.py replies checkpoints/short_smoke/check/merged
       - run: python stopping/short_check.py compare checkpoints/short_smoke/check/merged
+      - run: python stopping/short_check.py gradient checkpoints/short_smoke/check
   sources:       # are there enough questions? the real sources and the real numbers
     runs-on: ubuntu-24.04
     timeout-minutes: 60

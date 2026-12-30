@@ -3,6 +3,10 @@
     python stopping/short_test.py [name ...]
 
 Real tokenizer, a tiny random model of the same kind. The whole chain is not run here but by the smoke run.
+
+The model runs on the processor. Fast kernels for the linear attention (flash-linear-attention, causal-conv1d) only know cards, and Transformers
+takes them whenever they are installed; so they are hidden from this process. On the card they are held against the plain version by
+short_check.py gradient.
 """
 
 import os
@@ -13,6 +17,7 @@ import tempfile
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
+sys.modules.update({"fla": None, "causal_conv1d": None})        # before the first import of Transformers
 WORK = Path(tempfile.mkdtemp(prefix="short_test_"))
 os.environ.update(SMOKE="1", SHORT_MODEL=str(WORK / "tiny"), SETTLE_DEVICE="cpu", SHORT_ROOT=str(WORK / "runs"), SHORT_CKPT=str(WORK / "checkpoints"), HF_HUB_DISABLE_PROGRESS_BARS="1")
 from chains.ci import make  # noqa: E402
@@ -124,6 +129,18 @@ def test_losses():
     assert straight > 0 and abs(short_train.keep_loss(model, ids, start, 1.0) - straight) < 0.1 * straight + 1e-4
 
 
+def test_alike():
+    """The check of the kernels' gradients lets rounding pass and nothing else."""
+    import torch
+    from stopping.short_check import ALIKE, alike
+    torch.manual_seed(0)
+    plain = {f"layers.{k}.{kind}.lora_{x}.default.weight": torch.randn(50, 40) for k in (0, 1) for kind in ("a.in_proj_qkv", "b.q_proj") for x in "AB"}
+    near = alike({n: g * 1.02 + 0.02 * torch.randn_like(g) for n, g in plain.items()}, plain)
+    assert set(near) == {"all", "in_proj_qkv", "q_proj"} and min(near.values()) > 0.99
+    wrong = alike({n: -g if "in_proj_qkv" in n else g for n, g in plain.items()}, plain)
+    assert wrong["in_proj_qkv"] < 0 and wrong["q_proj"] > 0.99 and wrong["all"] < ALIKE
+
+
 def test_restart():
     """Stopped after two updates and started again: the same adapter as without the stop. Then merged, and named by what made it."""
     import torch
@@ -224,6 +241,7 @@ def test_jobs():
     listed = chain.jobs()
     assert all(chain.results(j) or j.command[0].endswith("short_train.py") for j in listed), "a job without a named result"
     assert all((REPO / j.command[0]).exists() for j in listed) and all(chain.runner.fingerprints(listed).values()) and chain.code_print() != chain.code_print(False)
+    assert "flash-linear-attention" in chain.runner.libraries() and "vllm" in chain.runner.libraries()
     names = {n for j in listed for n, _ in chain.runner.files_of(j.command[0])}
     assert {"stopping/short_common.py", "stopping/settle_common.py", "stopping/train_long.py", "stopping/settle_generate.py", "stopping/settle_judge.py"} <= names, names
 

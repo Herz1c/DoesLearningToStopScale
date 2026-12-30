@@ -51,8 +51,9 @@ def jobs():
     add("measure", "check.train", "card", "prepare", 0.3, "short_train", "--check", "--out", s.CKPT / "check")
     add("measure", "check.replies", "card", "check.train", 0.1, "short_check", "replies", s.CKPT / "check" / "merged")
     add("measure", "check.compare", "card", "check.replies", 0.05, "short_check", "compare", s.CKPT / "check" / "merged")
-    replies("measure", "plain", "pools check.compare", 2.0, "measure/plain.jsonl", "dev.jsonl", p["measure_samples"], "test", "plain", "measure")
-    replies("measure", "penalty", "pools check.compare", 1.0, "measure/penalty.jsonl", "dev.jsonl", p["penalty_samples"], "test", "penalty", "measure")
+    add("measure", "check.gradient", "card", "check.replies", 0.1, "short_check", "gradient", s.CKPT / "check")
+    replies("measure", "plain", "pools check.compare check.gradient", 2.0, "measure/plain.jsonl", "dev.jsonl", p["measure_samples"], "test", "plain", "measure")
+    replies("measure", "penalty", "pools check.compare check.gradient", 1.0, "measure/penalty.jsonl", "dev.jsonl", p["penalty_samples"], "test", "penalty", "measure")
     add("measure", "measured", "cpu", "plain.grades penalty.grades", 0.01, "short_report", "measure")
     replies("first", "own", "measured", 2.0, "bank/own.jsonl", "train.jsonl", p["own"], "train", "chosen", "bank")
     replies("first", "concise", "measured", 0.7, "bank/concise.jsonl", "train.jsonl", p["concise"], "train", "chosen", "bank.concise", "--concise")
@@ -86,9 +87,21 @@ def results(job):
     if script in ("short_train", "short_settle"):
         return sorted((out / "merged").glob("*")) + [out / "done.json"]
     return {"short_pools": [r / "math500.jsonl", r / "avoid_aime.jsonl"] if job.command[1:] == ["prepare"] else [r / "pool" / f"{n}.jsonl" for n in ("against", "dev", "train")],
-            "short_check": [r / "check.json"] if "compare" in job.command else [r / "check" / f"{n}.jsonl" for n in ("base", "merged")],
+            "short_check": [r / "check.json"] if "compare" in job.command else [r / "check.gradient.json"] if "gradient" in job.command else [r / "check" / f"{n}.jsonl" for n in ("base", "merged")],
             "short_bank": [r / "bank" / "examples.jsonl", r / "bank.json"], "short_cap": [r / "first" / "cap.jsonl"],
             "short_report": [s.SETTINGS, r / "dev.tags.json", r / "measure.md"] if job.command[-1] == "measure" else [r / "first.json", r / "first.md"]}[script]
+
+
+def libraries(others=runner.libraries):
+    """Also the kernels Transformers takes for the linear attention when they are there: with others the training is another."""
+    from importlib import metadata
+    found = others()
+    for name in ("flash-linear-attention", "causal-conv1d", "kernels"):
+        try:
+            found[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            found[name] = None
+    return found
 
 
 def report(job):
@@ -105,7 +118,7 @@ def code_print(reports=True):
     return c.fingerprint(sorted(texts.items()), runner.libraries())
 
 
-for name, value in {"jobs": jobs, "STAGES": STAGES, "ONLINE": ONLINE, "results": results, "report": report, "code_print": code_print,
+for name, value in {"jobs": jobs, "libraries": libraries, "STAGES": STAGES, "ONLINE": ONLINE, "results": results, "report": report, "code_print": code_print,
                     "SILENT": {"card": 2 * 60 * 60},            # near the end only replies of 100,000 tokens are left, and none may end for long
                     "RECEIPTS": {"short_tests.json": ("python stopping/short_test.py", True), "short_smoke.json": ("SMOKE=1 python chains/short.py all --cards 0", False)}}.items():
     setattr(runner, name, value)
