@@ -528,8 +528,8 @@ training logs now record the trainer's peak memory.
 
 ## Does Settle hold on long reasoning? (Qwen3-4B)
 
-Written 2026-12-30, before any run described here. The commit that adds this section is its timestamp; the first
-job starts only after that commit is public. The text and the guesses at its end were drafted with Claude (Opus 5.6).
+Written 2026-12-30, before any run described here. A draft was public first (commit f13c20b); the commit that
+completes this paragraph is the timestamp, and the first job starts only after it is public. The text and the guesses at its end were drafted with Claude (Opus 5.6).
 
 ### Purpose
 
@@ -558,8 +558,9 @@ Settle trained on code, and none that compares prefixes of the same question.
 - Everything listed in the sections above, including both pilot outcomes on 27B and 4B.
 - The published results of Settle, SkipStop, ConfSFT, StratEdit and "Delivered Sooner" (arXiv 2612.01699).
 - A simulation of the verdicts below, with assumed spreads and no model output.
-- **[CONFIRM OR CORRECT BEFORE COMMIT]** No new result from the test bed since amendment 2, no run of candidate A or B, and
-  no result of the 0.6B replication.
+- I have started no run since amendment 2 and know of no new result from the test bed, of no run of candidate A or B, and of no
+  result of the 0.6B replication. I had not checked this with everyone who can start jobs when this was written. No such result
+  was used in designing this study.
 
 Not seen: any adapter trained with Settle's objective by us, and any model on the new test questions.
 
