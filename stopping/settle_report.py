@@ -88,8 +88,14 @@ def arm(paths, questions, expected, first=0):
         raise SystemExit(f"{paths[0]}: {len(short)} of {len(questions)} questions do not have exactly their graded replies "
                          f"(e.g. {short[0]}: {sorted(r['sample'] for r in table[short[0]])} instead of {wanted[short[0]]})")
     mean = lambda rows, f: sum(map(f, rows)) / len(rows)  # noqa: E731
-    return {q: {"right": mean(t, lambda r: r["correct"]), "tokens": mean(t, lambda r: r["tokens"]), "thinking": mean(t, lambda r: r["thinking_tokens"]),
+    return {q: {**{f"within {b}": mean(t, lambda r: r["correct"] and r["tokens"] <= b) for b in budgets()},  # noqa: B023 -- used at once
+                "right": mean(t, lambda r: r["correct"]), "tokens": mean(t, lambda r: r["tokens"]), "thinking": mean(t, lambda r: r["thinking_tokens"]),
                 "slow": mean(t, lambda r: r["status"] in ("TIMEOUT", "BREAKS")), "capped": mean(t, lambda r: not r["finished"]), "twice": mean(t, lambda r: r["closes"] > 1)} for q, t in table.items() if q in questions}
+
+
+def budgets():
+    """The token budgets of the curve, up to the cap all replies were generated with."""
+    return [b for b in (1024, 2048, 4096, 8192, 16384) if b < c.PLAN["cap_test"]] + [c.PLAN["cap_test"]]
 
 
 def together(arms):
@@ -362,6 +368,27 @@ def verdict_of(change, saving, *against_caps):
     return "UNDECIDED"
 
 
+def curve(questions, arms, base):
+    """Right within a budget of tokens, for the long questions: does a shortened model still gain from thinking long?
+    Counted from the replies as they are. The fixed caps are left out, their budget was set by hand."""
+    lines, found = ["", f"**Right and finished within a budget of tokens, base thinking {LONG}** (thinking and answer; no part in the verdict)", "",
+                    "At a small budget any shorter model looks good. What counts is the right end, which is the accuracy above, and how the lines get there."], {}
+    long = sorted(q for q, r in questions.items() if r["bucket"] == LONG)
+    for name, ids in {"all": long, **{d: [q for q in long if questions[q]["domain"] == d] for d in c.DOMAINS}}.items():
+        if not ids:
+            continue
+        lines += ["", f"{name} ({len(ids)} questions)", "", "| Arm | " + " | ".join(f"{b:,}" for b in budgets()) + " |", "| --- |" + " ---: |" * len(budgets())]
+        tables = {"Base": base, **{n: t for n, t in arms.items() if n not in CAPS and "STATE seed" not in n}}
+        for arm_name, table in tables.items():
+            row = [100 * float(np.mean(column(table, ids, f"within {b}"))) for b in budgets()]
+            found.setdefault(name, {})[arm_name] = dict(zip(map(str, budgets()), row))
+            lines.append(f"| {arm_name} | " + " | ".join(f"{v:.1f}%" for v in row) + " |")
+        gaps = [interval(points, column(arms["STATE"], ids, f"within {b}"), column(base, ids, f"within {b}")) for b in budgets()]
+        found[name]["STATE minus base"] = dict(zip(map(str, budgets()), gaps))
+        lines.append("| STATE minus base | " + " | ".join(text(v) for v in gaps) + " |")
+    return lines, found
+
+
 def missed(questions, arms, base, base_a, base_b):
     """Two checks on the choice of long questions; no part in the verdict."""
     state, right = arms["STATE"], lambda q: 100 * (arms["STATE"][q]["right"] - base[q]["right"])
@@ -483,7 +510,8 @@ def verdict(second):
     if accepted.exists():
         head += ["", "Results kept although the code or the settings changed after they were made:", *(f"- {line}" for line in accepted.read_text(encoding="utf-8").splitlines())]
     more, result["selection"] = missed(questions, arms, base, base_a, base_b)
-    lines = head + lines + more + signal_lines(result)
+    curves, result["curve"] = curve(questions, arms, base)
+    lines = head + lines + curves + more + signal_lines(result)
     for name, file in CAPS.items():
         result.setdefault("budget", {})[name] = budgets = json.loads((c.ROOT / kinds[-1] / f"{file}.budget.json").read_text())
         lines += ["", f"Budgets, {name}: " + "; ".join(f"{b}: {v['budget']} tokens (mean {v['cap_tokens']:.0f}, STATE {v['state_tokens']:.0f})" for b, v in budgets.items())]

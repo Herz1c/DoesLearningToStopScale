@@ -414,6 +414,24 @@ def test_arm():
     assert get([write("x", (0, 1))], {"q": {"most": 2}}, 4) and get([write("y", (2, 3))], {"q": {}}, 2, 2)
 
 
+def test_curve():
+    """Right within a budget: a reply counts from its own length on, a capped one never."""
+    replies = [(True, 1500, True), (True, 9000, True), (False, 3000, True), (False, c.PLAN["cap_test"], False)]
+    c.write_rows(WORK / "k.grades.jsonl", [{"id": "q", "sample": s, "correct": right, "tokens": n, "thinking_tokens": n - 9, "finished": done,
+                                            "status": "PASS", "closes": 1} for s, (right, n, done) in enumerate(replies)])
+    old, c.PLAN["cap_test"] = c.PLAN["cap_test"], 32768
+    try:
+        assert settle_report.budgets() == [1024, 2048, 4096, 8192, 16384, 32768]
+        base = settle_report.arm([WORK / "k.jsonl"], {"q": {}}, 4)
+        assert [base["q"][f"within {b}"] for b in settle_report.budgets()] == [0, 0.25, 0.25, 0.25, 0.5, 0.5] and base["q"]["right"] == 0.5
+        fast = {"q": dict(base["q"], **{f"within {b}": 0.5 for b in (2048, 4096, 8192)})}
+        lines, found = settle_report.curve({"q": {"bucket": settle_report.LONG, "domain": c.DOMAINS[0]}}, {"STATE": fast, "Fixed cap": fast, "STATE seed 0": fast}, base)
+        assert found["all"]["STATE minus base"]["4096"][0] == 25 and found["all"]["STATE minus base"]["32768"][0] == 0
+        assert set(found["all"]) == {"Base", "STATE", "STATE minus base"} and set(found) == {"all", c.DOMAINS[0]} and any("4,096" in x for x in lines)
+    finally:
+        c.PLAN["cap_test"] = old
+
+
 def test_verdict():
     v, good, much = settle_report.verdict_of, (5, 1, 9), (25, 15, 35)
     assert v((-6, -9, -3), much, good, good) == "COLLAPSES" and v((-6, -13, 1), much, good, good) == "UNDECIDED"
@@ -641,6 +659,8 @@ def test_whole_chain():
     print("    budgets:", {name: {b: (v["budget"], round(v["cap_tokens"] / v["state_tokens"], 3)) for b, v in table.items()} for name, table in first["budget"].items()})
     for what in ("agreement", "correct"):
         assert set(first["signal"][what]["256"]) >= {"base", "s0", "s1", "s2", "confsft", "STATE", "clock", "length curve"}
+    end = str(c.PLAN["cap_test"])           # the right end of the curve is the accuracy itself
+    assert abs(first["curve"]["all"]["STATE minus base"][end][0] - first["8-32k"]["STATE"]["accuracy_change"][0]) < 1e-9
     assert "signal" in second and any("brief" in name for name in first["8-32k"])
     os.chdir(here)
 

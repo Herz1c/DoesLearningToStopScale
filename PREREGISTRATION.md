@@ -831,3 +831,22 @@ files, are enforced; the base model's commit is fixed (1cfa9a7208912126459214e8b
 | Signal present, new definition | 55% likely |
 | The label gate stops the study | 10% likely |
 | HOLDS WITHIN 5 POINTS / COLLAPSES / SAFE, NO GAIN / UNDECIDED | 28 / 27 / 8 / 37% |
+
+### Amendment 2 (2026-12-30, before any run)
+
+One description is added; no arm, rule, number of replies or cost changes.
+
+**Accuracy within a budget.** For the long questions the report also gives the share of replies that are right *and finished* within 1,024, 2,048, 4,096, 8,192, 16,384 and 32,768
+tokens (thinking and answer), for the base, STATE, ConfSFT and the side arms, for all domains and for each one, and STATE minus base with 95% intervals. It is counted from the replies
+generated anyway; no answer is forced at the budget. The fixed caps are left out, since their budget is set by hand.
+
+The question behind it: does a model trained to stop earlier still gain from thinking long? Training under a token limit is known to cost that
+([Budget Internalization](https://arxiv.org/abs/2611.26172)); the measurement is theirs, not new here.
+
+- It has **no part in the verdict**. At 32,768 tokens it *is* the registered accuracy change, not further evidence.
+- At a small budget any shorter model looks better. A gain there is not evidence that anything was kept.
+- It cannot tell a model that stops early from one that can no longer use more tokens; that needs replies made to go on, which this study does not have.
+- Nothing is said about budgets above 32,768 tokens; the model's context is 40,960.
+- The domains matter: in the replication above the `trace` adapter lost 2 points at 8–32k overall and 11 in mathematics.
+
+Guess, STATE minus base on the long questions: +6 pp at 8,192 tokens, +2 pp at 16,384, −3 pp at 32,768 (as registered above).
