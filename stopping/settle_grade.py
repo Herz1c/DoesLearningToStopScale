@@ -4,7 +4,7 @@
 
 Writes <replies without .jsonl>.grades.jsonl: id, sample, correct (right, finished, and the thinking closed exactly once -
 the same for mathematics, choice and code; programs also in exactly one code block), knows (the last answer alone is right), status, tokens, thinking_tokens, closed, finished, closes (how many </think>). The reports read
-only this small file. Graded replies are not graded again.
+only this small file. Graded replies are not graded again; a grade remembers its reply, and one whose reply has changed stops this.
 
 Programs go through stopping/settle_judge.py, which tells a wrong program from a judge that did not work: on 2026-11-21 a
 judge on a busy machine failed 304 of 359 right programs. Programs out of time run once more, one at a time.
@@ -57,9 +57,12 @@ def main():
 
     questions = {r["id"]: r for r in c.read_rows(arguments.data)}
     out = grades_path(arguments.replies)
-    have = c.keyed(c.read_rows(out), out)
-    todo = [r for key, r in c.keyed(c.read_rows(arguments.replies), arguments.replies).items()
-            if key not in have and r["id"] in questions]
+    c.claim(out, questions=c.digest(arguments.data))        # answers and tests, not only their ids
+    have, replies = c.keyed(c.read_rows(out), out), c.keyed(c.read_rows(arguments.replies), arguments.replies)
+    other = [key for key, g in have.items() if key not in replies or g["reply"] != c.fingerprint(replies[key]["token_ids"])]
+    if other:
+        raise SystemExit(f"{out}: {len(other)} grades belong to other replies than the ones in {arguments.replies} now (e.g. {other[0]}). Delete the grades if the replies are right")
+    todo = [r for key, r in replies.items() if key not in have and r["id"] in questions]
     print(f"{out}: {len(have)} graded, {len(todo)} to go", flush=True)
     tokenizer = c.tokenizer_of()
     close_id = chat.think_ids(tokenizer)[1]
@@ -77,7 +80,8 @@ def main():
                 closes = r["token_ids"].count(close_id)
                 stream.write(json.dumps({
                     **{k: r[k] for k in ("id", "sample", "tokens", "thinking_tokens", "closed", "finished")},
-                    "correct": strict and r["finished"] and closes == 1, "knows": knows, "status": status, "closes": closes}) + "\n")
+                    "correct": strict and r["finished"] and closes == 1, "knows": knows, "status": status, "closes": closes,
+                    "reply": c.fingerprint(r["token_ids"])}) + "\n")
             stream.flush()
             print(f"{start + len(batch)}/{len(todo)}", flush=True)
     print("status:", dict(seen))

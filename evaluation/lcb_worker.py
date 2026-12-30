@@ -35,8 +35,8 @@ print("\\n__RESULT__" + _json.dumps(_result))
 
 
 def same_token(got, expected):
-    """Equal as text, or as numbers: whole numbers exactly, others within 1e-6. "nan" and "inf" are no numbers here (nan
-    compares false with everything, so it used to pass as equal to anything; corrected 2026-12-30)."""
+    """Equal as text, or as numbers: whole numbers exactly, also when written 5.0, others within 1e-6. "nan" and "inf" are no
+    numbers here (nan compares false with everything, so it used to pass as equal to anything; corrected 2026-12-30)."""
     if got == expected:
         return True
     if WHOLE.fullmatch(got) and WHOLE.fullmatch(expected):
@@ -45,7 +45,11 @@ def same_token(got, expected):
         a, b = float(got), float(expected)
     except ValueError:
         return False
-    return math.isfinite(a) and math.isfinite(b) and abs(a - b) <= 1e-6 * max(1.0, abs(b))
+    if not (math.isfinite(a) and math.isfinite(b)):
+        return False
+    if a.is_integer() and b.is_integer() and max(abs(a), abs(b)) < 2 ** 53:     # beyond that every float is a whole number
+        return a == b
+    return abs(a - b) <= 1e-6 * max(1.0, abs(b))
 
 
 def same_output(got, expected):

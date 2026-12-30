@@ -4,7 +4,7 @@
     source .venv/bin/activate
     python chains/settle.py plan                              # hours and cards per stage; starts nothing
     python chains/settle.py prepare                           # downloads and question pools: needs no card, so rent none yet
-    python stopping/settle_test.py                            # must end with ALL OK
+    python stopping/settle_test.py                            # must end with ALL OK; the stages below do not start without
     SMOKE=1 python chains/settle.py all --cards 0             # then: everything once with tiny numbers, one card
     nohup python chains/settle.py check --cards 0 >> settle.log 2>&1 &          # 1 card
     nohup python chains/settle.py bank  --cards 0 >> settle.log 2>&1 &          # 1 card (a second one would stand idle for a third)
@@ -107,7 +107,7 @@ def jobs():
     add("check", "pools.test", "judge", "avoid", 0.7, "settle_lists", "pools", "test")
     add("check", "machine", "card", "avoid", 0.15, "settle_train", "--measure", p["cap_train"])
     add("check", "probe", "cpu", "pools.train", 0.02, "settle_lists", "probe")
-    replies("check", "probe.replies", "probe", 0.2, r / "probe/questions.jsonl", r / "probe/replies.jsonl", "test", p["cap_train"], "--purpose", "probe")
+    replies("check", "probe.replies", "probe", 0.4, r / "probe/questions.jsonl", r / "probe/replies.jsonl", "test", p["cap_train"], "--purpose", "probe")         # with the earlier calibration there is nothing to generate
     replies("check", "load", "probe", 0.05, r / "probe/load.jsonl", r / "probe/confsft.jsonl", "test", 256, "--purpose", "probe",
             "--model", c.CONFSFT[0], "--revision", c.CONFSFT[1])        # the one foreign model: does it load with our tokenizer?
     add("check", "where", "cpu", "probe.replies", 0.02, "settle_labels", "where")
@@ -130,7 +130,7 @@ def jobs():
     rounds("bank", "train", "gate.passed", (1.2, 0.4, 0.2), "train", "train", p["cap_train"], grading=False)
     of_train = ("--data", lists / "train.jsonl", "--replies", r / "train/replies.jsonl")
     add("bank", "train.grades", "judge", "train.list", 0.1, "settle_grade", *of_train)
-    add("bank", "train.read", "card", "train.list", 0.6, "settle_labels", "read", *of_train, "--out", r / "train")
+    add("bank", "train.read", "card", "train.list", 1.0, "settle_labels", "read", *of_train, "--out", r / "train")
     add("bank", "train.label", "judge", "train.read", 0.4, "settle_labels", "label", "--data", lists / "train.jsonl", "--out", r / "train")
     add("bank", "train.fresh", "card", "train.label", 0.2, "settle_labels", "fresh", *of_train, "--out", r / "train")
     graded("bank", "train.fresh", lists / "train.jsonl", r / "train/fresh.jsonl")
@@ -168,7 +168,7 @@ def jobs():
         graded("study", name, data, r / f"test/{name}.jsonl")
     scored.append("confsft=" + "@".join(c.CONFSFT))
     of_base = ("--data", data, "--replies", r / "test/base_a.jsonl")
-    add("study", "test.read", "card", "base_a", 0.9, "settle_labels", "read", *of_base, "--out", r / "test", "--bucket", "8-32k", "--samples", p["signal_samples"])
+    add("study", "test.read", "card", "base_a", 1.3, "settle_labels", "read", *of_base, "--out", r / "test", "--bucket", "8-32k", "--samples", p["signal_samples"])
     add("study", "test.label", "judge", "test.read", 0.6, "settle_labels", "label", "--data", data, "--out", r / "test")
     add("study", "test.fresh", "card", "test.label", 0.2, "settle_labels", "fresh", *of_base, "--out", r / "test")
     graded("study", "test.fresh", data, r / "test/fresh.jsonl")
@@ -218,6 +218,106 @@ def files_of(script):
     return [[path.relative_to(HERE).as_posix(), text] for path, text in sorted(found.items())]
 
 
+def libraries():
+    """Versions of what the results come from besides this repository."""
+    from importlib import metadata
+    found = {"python": "%d.%d" % sys.version_info[:2]}
+    for name in ("torch", "vllm", "transformers", "tokenizers", "peft", "numpy", "math-verify", "antlr4-python3-runtime"):
+        try:
+            found[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            found[name] = None
+    return found
+
+
+def code_print(reports=True):
+    """Fingerprint of everything the study runs: this file, every script and what they import, the libraries. Without the
+    reports: a corrected table needs the tests again, but no new smoke run."""
+    texts = {name: text for script in {j.command[0] for j in jobs()} | {"stopping/settle_test.py"} for name, text in files_of(script)}
+    texts["chains/settle.py"] = c.program(HERE / "chains/settle.py")
+    if not reports:
+        del texts["stopping/settle_report.py"], texts["stopping/settle_test.py"]
+    return c.fingerprint(sorted(texts.items()), libraries())
+
+
+RECEIPTS = {"settle_tests.json": ("python stopping/settle_test.py", True), "settle_smoke.json": ("SMOKE=1 python chains/settle.py all --cards 0", False)}
+
+
+def receipt(name):
+    c.write_rows(HERE / "runs" / name, [{"code": code_print(RECEIPTS[name][1]), "model": c.MODEL, "commit": commit(), "when": f"{datetime.datetime.now():%Y-%m-%d %H:%M}"}])
+
+
+def tested():
+    """Registered: the tests and the smoke run pass before the first real job - with this very code."""
+    for name, (command, reports) in RECEIPTS.items():
+        path = HERE / "runs" / name
+        found = json.loads(path.read_text()) if path.exists() else {}
+        if found.get("code") != code_print(reports) or (not reports and found.get("model") != c.MODEL):
+            raise SystemExit(f"{'not run yet' if not found else 'run with other code, libraries or another model'}: {command}\nIt has to pass on this machine with the code that is here now.")
+
+
+def outputs(job):
+    """The files a job leaves for others."""
+    script, at = Path(job.command[0]).stem, {job.command[i]: job.command[i + 1] for i in range(len(job.command) - 1) if job.command[i].startswith("--")}
+    out = Path(at["--out"]) if "--out" in at else None
+    if script == "settle_generate":
+        return [out] + ([Path(str(out)[:-len(".jsonl")] + ".forced.jsonl")] if "--force-capped" in job.command else [])
+    if script == "settle_grade":
+        return [Path(at["--replies"][:-len(".jsonl")] + ".grades.jsonl")]
+    if script == "settle_cap":
+        return [out, Path(str(out)[:-len(".jsonl")] + ".budget.json")]
+    if script == "settle_score":
+        return [out / f"{x.split('=')[0]}.jsonl" for x in job.command if "=" in x]
+    if script == "settle_train":
+        return sorted((out / "merged").glob("*")) + [out / "done.json"] if out else []
+    if script == "settle_labels":
+        return {"where": [c.ROOT / "where.txt"], "form": [c.ROOT / "form.json"], "read": [out and out / "reads.jsonl"],
+                "label": [out and out / "labels.jsonl"], "fresh": [out and out / "fresh.jsonl"]}[job.command[1]]
+    if script == "settle_lists":
+        what, kind = job.command[1], (job.command[2:] + [""])[0]
+        lists = c.ROOT / "lists"
+        return {"avoid": [c.ROOT / "math500.jsonl", c.ROOT / "avoid_aime.jsonl"], "probe": [c.ROOT / "probe" / f"{n}.jsonl" for n in ("questions", "load", "calibration")],
+                "pools": [c.ROOT / k / "candidates.jsonl" for k in (("train", "rep") if kind == "train" else ("test", "test2"))] + ([] if kind == "train" else [c.ROOT / "avoid.json"]),
+                "round": [c.ROOT / kind / f"round{job.command[3] if len(job.command) > 3 else ''}.jsonl"],
+                "final": [lists / f"{kind}.jsonl", lists / f"{kind}.shares.json", lists / f"{kind}.empty.json"],
+                "disjoint": [c.ROOT / f"disjoint.{kind}.json"], "join": [lists / "both.jsonl"]}[what]
+    return []
+
+
+def sample_of(path, size):
+    """SHA-256 of the first `size` bytes; of a file over 64 MB (weights) that of its first and last megabyte."""
+    import hashlib
+    found, large = hashlib.sha256(), path.stat().st_size > 2 ** 26 and path.suffix == ".safetensors"
+    with path.open("rb") as stream:
+        if large:
+            found.update(stream.read(2 ** 20))
+            stream.seek(-2 ** 20, os.SEEK_END)
+            found.update(stream.read())
+        else:
+            left = size
+            while left > 0 and (block := stream.read(min(left, 2 ** 22))):
+                found.update(block)
+                left -= len(block)
+    return found.hexdigest()
+
+
+def manifest(job):
+    return {str(p): [p.stat().st_size, sample_of(p, p.stat().st_size)] for p in outputs(job) if p.is_file()}
+
+
+def altered(listed, marker):
+    """Results of finished jobs that are gone or no longer what they were. A file that several jobs add to (the rounds of a
+    screening) may be longer than one of them left it, never different."""
+    writers, wrong = collections.Counter(p for job in listed for p in {str(x) for x in outputs(job)}), []
+    for job in listed:
+        note = marker(job.name)
+        for name, (size, digest) in note.get("files", {}).items() if note.get("state") == "done" else ():
+            path = Path(name)
+            if not path.is_file() or path.stat().st_size < size or (writers[name] <= 1 and path.stat().st_size != size) or sample_of(path, size) != digest:
+                wrong.append(f"{name} ({job.name})")
+    return wrong
+
+
 def report(job):
     return job.command[0].endswith("settle_report.py")
 
@@ -225,13 +325,13 @@ def report(job):
 def fingerprints(listed):
     """job name -> what its result depends on. Reports pass on what they build on, not their own code: a corrected table
     does not make the replies behind it old."""
-    code, own, passed = {}, {}, {}
+    code, own, passed, with_ = {}, {}, {}, libraries()
     for job in listed:
         script = job.command[0]
         if script not in code:
             code[script] = c.fingerprint(files_of(script))
         below = [passed[n] for n in job.needs]
-        own[job.name] = c.fingerprint(job.command, code[script], c.PLAN, c.SAMPLING, c.MODEL, c.MODEL_REVISION, below)
+        own[job.name] = c.fingerprint(job.command, code[script], c.PLAN, c.SAMPLING, c.MODEL, c.MODEL_REVISION, with_, below)
         passed[job.name] = c.fingerprint(below) if report(job) else own[job.name]
     return own
 
@@ -248,14 +348,16 @@ def behind(listed):
     return hours
 
 
-def simulate(listed, cards):
-    """(wall-clock hours, card hours used) of a stage on that many cards, with the rules of run()."""
+def simulate(listed, cards, tight=False):
+    """(wall-clock hours, card hours used) of a stage on that many cards, with the rules of Runner.fits. tight: too few cores,
+    so cards and judge take turns."""
     rank, names = behind(listed), {j.name for j in listed}
     done, running, now, used, waiting = set(), [], 0.0, 0.0, list(listed)
     while waiting or running:
         for job in sorted(waiting, key=lambda j: -rank[j.name]):
             busy = [j.kind for _, j in running]
-            free = busy.count("card") < cards if job.kind == "card" else busy.count("judge") < 1 if job.kind == "judge" else True
+            free = (busy.count("card") < cards and not (tight and "judge" in busy) if job.kind == "card"
+                    else busy.count("judge") < 1 and not (tight and "card" in busy) if job.kind == "judge" else busy.count("cpu") < 2)
             if free and all(n in done or n not in names for n in job.needs):
                 waiting.remove(job)
                 running.append((now + job.hours + (0.05 if job.kind == "card" else 0), job))      # loading the model
@@ -275,7 +377,12 @@ def show_plan():
         cells = [simulate(mine, n) for n in (1, 2, 3, 4)]
         total += cells[0][1] if stage != "more" else 0
         print(f"{stage:7}{cells[0][1]:6.1f}h   " + "".join(f"{wall:9.1f}h {100 * (1 - used / wall / n):4.0f}%        " for n, (wall, used) in enumerate(cells, 1)))
-    print(f"\ntogether without \"more\": {total:.0f} card hours")
+    study = [j for j in jobs() if j.stage == "study"]
+    print(f"\ntogether without \"more\": {total:.0f} card hours of work")
+    print(f"With fewer than {4 * 2 + 4} cores, judging programs and working cards take turns: \"study\" on 2 cards then lasts {simulate(study, 2, True)[0]:.1f} h "
+          f"instead of {simulate(study, 2)[0]:.1f} h.")
+    print("Most uncertain: screening, which ends when enough long questions are found. If every candidate of the first look were needed and every reply ran to the "
+          "cap, it alone would take about 20 h instead of 5.")
 
 
 # ---- running -------------------------------------------------------------------------------------------------
@@ -311,12 +418,16 @@ class Runner:
         self.cards, self.free = cards, list(cards)
         self.tight = cores() - 4 * len(cards) < 4       # too few cores to judge programs beside working cards
         self.rank = behind(self.mine)
-        self.running, self.tries, self.failed, self.released = {}, collections.Counter(), None, set()
+        self.running, self.tries, self.failed, self.ended, self.released = {}, collections.Counter(), None, None, set()
         self.drills = dict(self.DRILL) if c.SMOKE else {}
         for name in ("done", "logs"):
             (c.ROOT / name).mkdir(parents=True, exist_ok=True)
         self.prints = fingerprints(self.all)
         self.accept(reason)
+        wrong = altered(self.all, self.marker)
+        if wrong:
+            raise SystemExit(f"results of finished jobs are gone or were changed afterwards: {', '.join(wrong[:8])}{' ...' if len(wrong) > 8 else ''}\n"
+                             "Put them back, or start in new folders (SETTLE_ROOT, SETTLE_CKPT): what was built on them would not fit any more.")
 
     def marker(self, name):
         path = c.ROOT / "done" / name
@@ -348,7 +459,7 @@ class Runner:
             for name in old:
                 before = self.marker(name)
                 stream.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M}\t{name}\tmade at {before.get('commit')}, used at {commit()}\t{reason}\n")
-                self.mark(name, before["state"], hours=before.get("hours"), accepted=reason)
+                self.mark(name, before["state"], hours=before.get("hours"), files=before.get("files", {}), accepted=reason)
         stamp(f"{len(old)} jobs of another version accepted: {reason}")
 
     def log(self, job):
@@ -410,9 +521,11 @@ class Runner:
             code = "silent"
         job, hours = self.end(name, code)
         if code == 0:
-            self.mark(name, "done", hours=round(hours, 3))
+            self.mark(name, "done", hours=round(hours, 3), files=manifest(job))
             last = [line for line in self.log(job).read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()][-1:]
             stamp(f"{name} done in {60 * hours:.0f} min{': ' + last[0][:160] if last and job.kind != 'card' else ''}")
+        elif code == c.ENDS:
+            self.ended = name
         elif self.tries[name] < 2:
             stamp(f"{name}: ended with {code}, trying once more ({self.log(job)})")
         else:
@@ -427,18 +540,19 @@ class Runner:
             stamp(f"card {card} is not needed any more in this stage")
 
     def run(self):
+        """True when the stage is finished, False when the study's own rules end it here."""
         missing = [n for j in self.mine for n in j.needs if not self.done(n) and n not in {x.name for x in self.mine}]
         if missing:
             raise SystemExit(f"an earlier stage is not finished: {', '.join(sorted(set(missing)))}")
         try:
             while True:
                 waiting = [j for j in self.mine if not self.done(j.name) and j.name not in self.running]
-                if not self.failed:
+                if not self.failed and not self.ended:
                     for job in sorted(waiting, key=lambda j: -self.rank[j.name]):
                         if all(self.done(n) for n in job.needs) and self.fits(job):
                             self.start(job)
                 if not self.running:
-                    if waiting and not self.failed:
+                    if waiting and not self.failed and not self.ended:
                         raise SystemExit(f"nothing runs and nothing can start, but these are not done: {', '.join(j.name for j in waiting)}")
                     break
                 time.sleep(1 if c.SMOKE else 5)
@@ -454,6 +568,10 @@ class Runner:
             stamp(f"STOPPED: {self.failed} failed twice. The end of {self.log(job)}:")
             print("\n".join(self.log(job).read_text(encoding="utf-8", errors="replace").splitlines()[-15:]))
             raise SystemExit(1)
+        if self.ended:
+            log = self.log(next(j for j in self.mine if j.name == self.ended)).read_text(encoding="utf-8", errors="replace").splitlines()
+            stamp(f"THE STUDY ENDS HERE, by its registered rules ({self.ended}): {log[-1] if log else ''}")
+        return not self.ended
 
 
 def ledger():
@@ -482,6 +600,8 @@ def attempt():
         gate = c.ROOT / f"gate{'' if before == 1 else before}.json"
         if c.ATTEMPT != before + 1 or not gate.exists() or json.loads(gate.read_text())["passed"]:
             raise SystemExit(f"attempt {c.ATTEMPT} needs a failed attempt {c.ATTEMPT - 1} in {c.ROOT}")
+        if f"Attempt {c.ATTEMPT}:" not in (HERE / "PREREGISTRATION.md").read_text(encoding="utf-8"):
+            raise SystemExit(f"write the fault that was found into PREREGISTRATION.md first, on a line that begins \"Attempt {c.ATTEMPT}:\". The same questions, seed and code would only fail again")
         note.write_text(str(c.ATTEMPT))
 
 
@@ -499,14 +619,14 @@ def preflight():
     if lost:
         raise SystemExit(f"missing Python packages: {', '.join(lost)} (pip install \"math-verify[antlr4_13_2]\" pandas pyarrow psutil; the rest: chains/setup.sh)")
     from stopping.code_tasks import self_test
-    if os.environ.get("SANDBOX") == "user" and not c.SMOKE:
+    if os.environ.get("SANDBOX") == "user":
         raise SystemExit("SANDBOX=user leaves the network open to model-written programs: this study needs bubblewrap")
     trouble = self_test()
     if trouble:
         raise SystemExit(f"the sandbox for programs does not work here: {trouble}")
     from stopping.settle_judge import isolated
     trouble = isolated()
-    if trouble and os.environ.get("SANDBOX") != "user":
+    if trouble:
         raise SystemExit(f"the sandbox for programs is not tight here: {trouble}")
 
 
@@ -524,6 +644,8 @@ def main():
     if not c.SMOKE and c.MODEL != "Qwen/Qwen3-4B":
         raise SystemExit(f"BASE_MODEL is {c.MODEL}: the registered study is about Qwen/Qwen3-4B")
     preflight()
+    if not c.SMOKE and a.stage != "prepare":
+        tested()
     c.ROOT.mkdir(parents=True, exist_ok=True)
     import fcntl
     lock = (c.ROOT / ".lock").open("w")
@@ -532,7 +654,10 @@ def main():
     except OSError:
         raise SystemExit("this study is already running here")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
+    over = c.ROOT / "second_look.json"
     if a.stage == "more" and not c.SMOKE:
+        if over.exists() and json.loads(over.read_text()).get("final"):
+            return show("second_look.md")
         if json.loads((c.ROOT / "first_look.json").read_text())["verdict"] != "UNDECIDED":
             raise SystemExit("the first look was not UNDECIDED: as registered, there is no second one")
     attempt()
@@ -543,12 +668,15 @@ def main():
         raise SystemExit(f"commit these changes first, or no one can say later what ran:\n{changed}")
     try:
         if a.stage == "prepare":
-            Runner(("check",), [], a.accept, only=ONLINE).run()
+            finished = Runner(("check",), [], a.accept, only=ONLINE).run()
         else:
-            Runner(STAGES if a.stage == "all" else (a.stage,), a.cards.split(","), a.accept).run()
+            finished = Runner(STAGES if a.stage == "all" else (a.stage,), a.cards.split(","), a.accept).run()
     finally:
         stamp(f"card hours so far: {ledger()}")
-    stamp(f"stage {a.stage} finished")
+    if finished:
+        stamp(f"stage {a.stage} finished")
+        if a.stage == "all":
+            receipt("settle_smoke.json")
     if a.stage in ("check", "all"):
         show("where.txt", "form.json", f"logs/gate{c.TRY}.log")
     if a.stage in ("bank", "all"):

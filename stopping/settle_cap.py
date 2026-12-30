@@ -13,7 +13,8 @@ The mean does not simply rise with the budget: when a reply is no longer cut, it
 may be shorter. So the mean is worked out for every budget and the closest one is taken, the largest of equally close ones.
 How long forced answers get depends on the budget and is measured: first two replies per question, then all, again until the
 measured mean is within 1% of STATE's (at most six times; only the buckets that still miss). If the long bucket ends more than
-2% away, this stops with an error and there is no verdict: a cap with fewer tokens than STATE would be too easy to beat.
+2% away, this stops with an error and there is no verdict: a cap with fewer tokens than STATE would be too easy to beat. The one
+exception: STATE spends more than the base itself. Then no reply is cut, and the report calls the cap not comparable.
 
 Every cut reply is stored at once in <out>.tries.jsonl; a restart uses them, and --seen those of the first look.
 """
@@ -160,7 +161,8 @@ def main():
         for b in sorted(open_):
             mine = {k: r for k, r in made.items() if group[k][0] == b}
             mean = sum(r["tokens"] for r in mine.values()) / len(mine)
-            uncut = all(not r["cut"] for r in mine.values())       # the base itself: no cap can spend more
+            # STATE spends more than the base: no cap can, so the search ends; stopping/settle_report.py calls it not comparable
+            uncut = all(not r["cut"] for r in mine.values())
             miss = 0.0 if uncut and target[b] >= mean else abs(mean / target[b] - 1)
             print(f"{b}: budget {budget[b]}, mean {mean:.0f} tokens, STATE {target[b]:.0f}", flush=True)
             if b not in best or miss < best[b][0]:

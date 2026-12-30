@@ -850,3 +850,70 @@ The question behind it: does a model trained to stop earlier still gain from thi
 - The domains matter: in the replication above the `trace` adapter lost 2 points at 8–32k overall and 11 in mathematics.
 
 Guess, STATE minus base on the long questions: +6 pp at 8,192 tokens, +2 pp at 16,384, −3 pp at 32,768 (as registered above).
+
+### Amendment 3 (2026-12-30, before any run)
+
+A second audit by the same outside model, of commit b58b75a, found the faults below. Again nothing had been run. Corrected and written with Claude (Opus 5.6). Where this differs from
+Amendments 1 and 2 or the text above, this holds.
+
+**Rules that change**
+
+- **Against the caps.** BETTER and NO BETTER could both be true (for one, +1.0 [+0.2, +1.8]), and the code then said BETTER. Now BETTER needs at least **+2.0 pp measured** and a lower end above 0, against
+  both caps; NO BETTER stays an upper end below +2.0 pp against one. Both at once is impossible. This makes HOLDS harder.
+- **STATE spends more than the base** in the long bucket: no cap can match that, so the 2% rule cannot be met. The reading is then NOT COMPARABLE; HOLDS is impossible and the verdict follows from accuracy and
+  saving. (The code did this silently.) Any other gap over 2% still means no verdict.
+- **Signal.** PRESENT or NOT SHOWN needs at least 30 questions with a pair and 100 pairs at 32 tokens; fewer is NOT ENOUGH DATA. Every model needs a score at every labelled boundary of that depth. The
+  intervals take the length curve as known; that is a limit, not corrected.
+- **Label gate.** Only boundaries that training keeps are looked at. A domain with fewer than 20 questions that have an early stop is NOT ENOUGH DATA and stops the study too: it was let through before. The share of
+  stop labels that rest on a cut-off answer is reported, and the cost of the first stop without them.
+- **All long questions.** The estimate weighted the domains by the questions that happened to be found. It now stands for long questions of these sources in the registered mix, 48 : 48 : 24, within a domain
+  weighted by how often screening met solved and unsolved ones, over both looks. It is no estimate for long questions in general.
+- **Second look.** With fewer than 100 new long questions the study ends as UNDECIDED; before, that ended in an error.
+- **Without the earlier calibration replies** there could be at most 360 of the 500 places for the choice of the forced form, so that way always failed. Now 160 mathematics, 60 code and 160 multiple-choice
+  questions are answered once; three places per chain, up to six only if there would be fewer than 500. "Below 2 points" is counted in whole answers.
+
+**Added: may a method be built on STATE?** Apart from the verdict, which averages the domains: `trace` lost 11 points in long mathematics and only 2 overall, because code was hardly shortened. *Yes* needs
+HOLDS WITHIN 5 POINTS and, in long mathematics and in long code each, at least −3.0 pp measured and a saving whose 95% interval lies above 0. With 48 questions a domain this is a filter, not a proof.
+
+**How the study runs**
+
+- The tests and the smoke run must have passed on the machine with exactly this code and these libraries; the real stages refuse to start otherwise.
+- A finished job's files are fingerprinted, and a later stage stops when one is gone or changed. A grade belongs to its reply and to its question's answer and tests. The versions of the libraries are part of every
+  fingerprint. The source datasets themselves are recorded by name and size only.
+- A repeat of the replication needs the fault it corrects written here first: with the same questions, seed and code it could only fail again.
+- A missing file of earlier questions needs its own line here, and the code checks that it is there and pushed. Questions of fewer than eight words are now compared too.
+- Programs are chosen with the judge that later grades them. A time limit is always tried again, also with a single worker. Whole numbers written with a decimal point are compared exactly.
+- "Nothing but the downloads may use the network" was too strong. The Hugging Face libraries are switched to offline outside the downloads, model-written programs run in a sandbox without a network, and one job asks the
+  git server which commit is public. The operating system is not told to block anything else.
+- "A fault of the machine is never a wrong answer" holds for faults that show themselves: a program without a verdict twice, while known-right programs pass, counts as wrong, and these are counted.
+
+**How often each verdict would come out.** `stopping/settle_power.py` now runs the study's own rules over both looks, with a deviation of each training seed common to all questions. It replaces the table
+of Amendment 1. Assumed, not measured: saving 22%, STATE 12 points above the caps, unless given.
+
+| True change | Spread | HOLDS WITHIN 5 | SAFE, NO GAIN | COLLAPSES | UNDECIDED |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 5 / 20 pp | 98 / 88% | 0 / 0% | 0 / 1% | 2 / 11% |
+| −1 | 5 / 20 pp | 92 / 73% | 0 / 0% | 1 / 4% | 7 / 23% |
+| −3 | 5 / 20 pp | 53 / 34% | 0 / 0% | 14 / 20% | 33 / 46% |
+| −5 | 5 / 20 pp | 10 / 6% | 0 / 0% | 58 / 58% | 33 / 37% |
+| −8 | 5 / 20 pp | 0 / 0% | 0 / 0% | 99 / 96% | 1 / 4% |
+| −1, saving 14 / 6% | 5 pp | 88 / 0% | 0 / 88% | 1 / 1% | 10 / 11% |
+| −1, caps 4 / 0 points behind | 5 pp | 75 / 1% | 0 / 26% | 1 / 1% | 24 / 73% |
+
+A true loss of exactly 5 points would be called HOLDS in 6 to 10% of studies, more than the 5% the two looks were set for: the intervals do not hold what the choice of three training seeds adds.
+So the 5% is approximate. The simulation uses normal intervals, the study a bootstrap.
+
+**Limits that stay**
+
+- A question the base solves 10% of the time gets in with a chance of 19%, one it solves 90% of the time with 99%. The hardest are few, and 24 left-out ones cannot make up for that.
+- A cap's budget is set for the whole bucket, so mathematics and code may be cut by different shares. Before the first paragraph end the paragraph cap cuts anywhere. The inserted closing tokens count as spent.
+- Two programs that pass the same part of the tests, at least one, count as the same answer. Two answers cut off alike do too; they are counted.
+- MATH-500 is used whole. The paper leaves out two questions that overlap with its own training set, which is not ours.
+- One more test the audit asked for is left to the smoke run: loading both real models and comparing scores before and after the merge.
+
+**Cost:** 49 H200-hours for the first look (forced programs were counted too low), 19 for a second. Estimates; screening is the least certain part.
+
+**Tests:** on a laptop, without the model and without training: the parts that need neither, seven made-up studies of the registered size with their verdict fixed beforehand, and every job in order with stand-ins. The full
+test file, with training, and the smoke run have **not** been run.
+
+**Guesses that change:** the label gate stops the study 12%; HOLDS / COLLAPSES / SAFE, NO GAIN / UNDECIDED 26 / 27 / 8 / 39%; a method may be built on STATE 15%.

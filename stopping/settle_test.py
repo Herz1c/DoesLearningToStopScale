@@ -36,7 +36,8 @@ def make_tiny():
                                          num_attention_heads=2, num_key_value_heads=1, max_position_embeddings=40960))
     model.lm_head.weight.data *= 20         # a model this small could otherwise hardly tell one token from another
     model.to(torch.bfloat16).save_pretrained(WORK / "tiny")
-    AutoTokenizer.from_pretrained(TOKENIZER).save_pretrained(WORK / "tiny")
+    pinned = "1cfa9a7208912126459214e8b04321603b3df60c" if TOKENIZER == "Qwen/Qwen3-4B" else None         # settle_common.MODEL_REVISION
+    AutoTokenizer.from_pretrained(TOKENIZER, revision=pinned).save_pretrained(WORK / "tiny")
 
 
 make_tiny()
@@ -45,6 +46,7 @@ from evaluation import chat, lcb_worker  # noqa: E402
 from stopping import code_tasks, settle_judge, settle_cap, settle_common as c, settle_generate, settle_grade, settle_labels  # noqa: E402
 from stopping import settle_lists, settle_report, settle_score, settle_train  # noqa: E402
 
+SANDBOX = code_tasks.sandbox_command
 TOK = c.tokenizer_of()
 CLOSE = chat.think_ids(TOK)[1]
 enc = lambda text: TOK.encode(text, add_special_tokens=False)  # noqa: E731
@@ -135,6 +137,7 @@ def test_numbers():
     assert same("3 4\n", "3 4") and same("0.3333333", "0.33333333") and same("1e3", "1000")
     assert not same("nan", "5") and not same("inf", "1") and not same("inf", "nan")
     assert not same("100000000000000001", "100000000000000002"), "whole numbers are exact"
+    assert not same("1000001.0", "1000000") and not same("1000001.0", "1000000.0") and same("1000000.0", "1000000") and same("1000000.4", "1000000.5")
     from evaluation.reference import grade_math
     assert not grade_math("5", "\\boxed{.5}")[0] and grade_math("5", "\\boxed{5.}")[0] and grade_math("12345678901234567890", "\\boxed{12,345,678,901,234,567,890}")[0]
 
@@ -165,6 +168,11 @@ def test_judge():
         assert j.judge(items, True, 2, quiet=1)["odd"]["status"] == "PASS", "a time limit is tried again"
         j.run_shares = play("TTT", "TTT", "111")
         assert j.judge(items, True, 2, quiet=1)["odd"]["status"] == "TIMEOUT"
+        calls.clear()
+        j.run_shares = play("TTT", "TTT", "111")
+        assert j.judge(items[2:], True, 1, quiet=1)["odd"]["status"] == "TIMEOUT" and len(calls) == 2, "tried again with a single worker too"
+        j.run_shares = play("TTT", None, "111")
+        assert j.judge(items, True, 2, quiet=1)["odd"]["status"] == "BREAKS", "the first run's time limit is no verdict"
         j.run_shares = play(None, None, "111")
         assert j.judge(items, True, 2)["odd"] == {"passes": "000", "status": "BREAKS"}, "known-right programs pass, so it is the program"
         j.run_shares = play(None, None, None)
@@ -368,6 +376,16 @@ def test_lists():
         new = "Seven painters share nine brushes and three buckets of blue paint equally among all"
         kept = settle_lists.without_twins([{"prompt": user(t)} for t in (old, new, "Once more: " + new)])
         assert len(kept) == 2
+        # fewer than eight words, and a last line that nobody ended
+        Path("data/long_val_all.jsonl").write_text(json.dumps({"prompt": user("Compute 3 + 4." + MATH_SUFFIX)}), encoding="utf-8")
+        drop = settle_lists.overlap(paths)
+        assert drop("compute 3 + 4") and not drop("Compute 3 + 5.")
+        # to go without a file needs a line in the registration
+        Path("data/train.jsonl").unlink()
+        os.environ["MISSING_OK"] = "data/train.jsonl"
+        assert "needs a line" in refuses(settle_lists.earlier)
+        Path("PREREGISTRATION.md").write_text("MISSING_OK data/train.jsonl lost with the old disk\n", encoding="utf-8")
+        assert settle_lists.earlier()[1] == ["data/train.jsonl"]
         # the second look needs its hundred new long questions
         c.PLAN.update({"min_second": 100, "min_long": 100})
         for kind in ("test", "test2"):
@@ -375,11 +393,73 @@ def test_lists():
             assert "long questions" in refuses(settle_lists.final, kind)
     finally:
         os.chdir(here)
+        os.environ.pop("MISSING_OK", None)
         c.SMOKE = smoke
         c.PLAN.clear()
         c.PLAN.update(plan)
         shutil.rmtree(c.ROOT / "test", ignore_errors=True)
         shutil.rmtree(c.ROOT / "test2", ignore_errors=True)
+
+
+def production(**more):
+    """The registered numbers instead of the smoke run's, for as long as the block lasts."""
+    import contextlib
+    import subprocess
+
+    @contextlib.contextmanager
+    def block():
+        plan, smoke = c.PLAN.copy(), c.SMOKE
+        code = "import json, sys; sys.path.insert(0, sys.argv[1]); from stopping import settle_common as c; print(json.dumps(c.PLAN))"
+        real = json.loads(subprocess.run([sys.executable, "-c", code, str(REPO)], capture_output=True, text=True, check=True,
+                                         env={k: v for k, v in os.environ.items() if k not in ("SMOKE", "SETTLE_ROOT", "SETTLE_CKPT")}).stdout)
+        c.PLAN.update({**real, "deep": tuple(real["deep"]), **more})
+        c.SMOKE = False
+        try:
+            yield
+        finally:
+            c.PLAN.clear()
+            c.PLAN.update(plan)
+            c.SMOKE = smoke
+            for name in ("lists", "test", "test2", "train", "probe"):
+                shutil.rmtree(c.ROOT / name, ignore_errors=True)
+            for name in ("first_look", "second_look"):
+                for end in ("json", "md"):
+                    (c.ROOT / f"{name}.{end}").unlink(missing_ok=True)
+    return block()
+
+
+def test_form_places():
+    """The registered numbers can be met: without the earlier calibration too there are 500 places for the choice of the form,
+    also when a quarter of the chains is of no use. (A smoke run cannot show this: it does not ask for 500.)"""
+    with production():
+        c.write_rows(c.ROOT / "train" / "candidates.jsonl", [{"id": f"{d}{k}", "domain": d} for k in range(400) for d in c.DOMAINS])
+        settle_lists.probe()
+        asked = c.read_rows(c.ROOT / "probe" / "questions.jsonl")
+        useful = [r["id"] for r in asked if r["domain"] != "code"][::4] + [r["id"] for r in asked if r["domain"] != "code"][1::4] + [r["id"] for r in asked if r["domain"] != "code"][2::4]
+        assert len(settle_labels.pick_ends({q: list(range(40, 900, 60)) for q in useful}, c.PLAN["form_places"])) >= c.PLAN["form_places"]
+        few = settle_labels.pick_ends({q: list(range(40, 900, 60)) for q in useful[:100]}, 500)
+        assert len(few) == 500 and len(set(few)) == 500, "five of each where three are too few"
+    # exactly two points apart is not below two points
+    assert settle_labels.choose_form({"as_is": [1] * 323 + [0] * 177, "newline": [1] * 313 + [0] * 187})[0] == "as_is"
+    assert settle_labels.choose_form({"as_is": [1] * 322 + [0] * 178, "newline": [1] * 313 + [0] * 187})[0] == "newline"
+
+
+def test_second_look():
+    """With 99 new long questions there is no second look and the study is over, properly; with 100 or 120 there is one."""
+    for math_, code, choice in ((48, 48, 3), (48, 48, 4), (48, 48, 24)):
+        with production():
+            rows = [{"id": f"{d}{k}", "domain": d, "part": "x"} for d, n in (("math", math_), ("code", code), ("choice", choice)) for k in range(n)]
+            c.write_rows(c.ROOT / "test2" / "candidates.jsonl", rows)
+            c.write_rows(c.ROOT / "test2" / "replies.grades.jsonl", [{"id": r["id"], "sample": s, "thinking_tokens": 12000, "correct": True} for r in rows for s in (0, 1)])
+            if len(rows) < 100:
+                try:
+                    settle_lists.final("test2")
+                    raise AssertionError("99 were enough")
+                except c.Ends as end:
+                    assert end.code == c.ENDS and json.loads((c.ROOT / "second_look.json").read_text())["final"]
+            else:
+                settle_lists.final("test2")
+                assert len(c.read_rows(c.ROOT / "lists" / "test2.jsonl")) == len(rows) and (c.ROOT / "lists" / "test2.shares.json").exists()
 
 
 def test_budget():
@@ -444,6 +524,21 @@ def test_verdict():
     assert v((-5.0 - 1e-13, -8, -1), much, good, good) == v((-5.0 + 1e-13, -8, -1), much, good, good) == "COLLAPSES"
     assert v((-1, -4, 2), (20, 100 * (1 - 90 / 100), 30), good, good) == "HOLDS WITHIN 5 POINTS"
     assert v((-1, -4, 2), much, good, (3, 1e-13, 7)) == "UNDECIDED"
+    # surely above 0 and surely below 2 points: a difference, but not one that counts as better
+    assert v((-1, -4, 2), much, (1, 0.2, 1.8), (2.5, 1, 4)) == "SAFE, NO GAIN" and v((-1, -4, 2), much, (1.5, 0.2, 2.8), good) == "UNDECIDED"
+    rng = random.Random(5)
+    for _ in range(3000):
+        caps = [(m, m - w, m + w) for m, w in ((rng.uniform(-4, 6), rng.uniform(0, 4)) for _ in range(2))]
+        read = settle_report.readings((-1, -4, 2), much, *caps)["cap"]
+        assert read != "BETTER" or not any(x[2] < 2 for x in caps)
+    # a cap that cannot be brought to STATE's tokens decides nothing
+    assert settle_report.readings((-1, -4, 2), (-10, -14, -6), None, None)["cap"] == "NOT COMPARABLE"
+    assert v((-1, -4, 2), (-10, -14, -6), None, None) == "SAFE, NO GAIN" and v((-1, -4, 2), much, None, good) == "UNDECIDED"
+    # a method is built on STATE only when mathematics and code each hold and save
+    on, held = settle_report.goes_on, "HOLDS WITHIN 5 POINTS"
+    assert on(held, {"math": ((-1, -5, 3), much), "code": ((0, -3, 3), much)}) == []
+    assert "math" in on(held, {"math": ((-11.1, -15, -7), much), "code": ((0, -3, 3), much)})[0]
+    assert "code" in on(held, {"math": ((-1, -5, 3), much), "code": ((0, -3, 3), (6, -1, 13))})[0]
     wide = settle_report.interval(settle_report.points, [0.4, 0.6, 0.1, 0.9] * 20, [0.5] * 80, level=settle_report.DECIDE)
     usual = settle_report.interval(settle_report.points, [0.4, 0.6, 0.1, 0.9] * 20, [0.5] * 80)
     assert wide[1] < usual[1] and wide[2] > usual[2] and wide[0] == usual[0]
@@ -457,8 +552,135 @@ def test_verdict():
     assert abs(value - 30) < 1e-9
 
 
+def test_mixture():
+    """All long questions: the registered mix of domains, however many of each were found."""
+    groups = {(d, k): ["q"] for d in ("math", "code", "choice") for k in ("solved", "unsolved")}
+    places = {"math": 48, "code": 48, "choice": 24}
+    look = {"math": {"solved": 30, "unsolved": 10}, "code": {"solved": 10, "unsolved": 30}, "choice": {"solved": 5, "unsolved": 0}}
+    cells, without, gone = settle_report.mixture(groups, [look], places)
+    got = {(d, k): w for w, d, k in cells}
+    assert not without and not gone and abs(sum(got.values()) - 1) < 1e-9 and abs(got["math", "solved"] - 0.3) < 1e-9 and abs(got["code", "unsolved"] - 0.3) < 1e-9
+    second = {d: {"solved": 0, "unsolved": 40} for d in places}
+    assert abs({(d, k): w for w, d, k in settle_report.mixture(groups, [look, second], places)[0]}["math", "solved"] - 0.4 * 30 / 80) < 1e-9, "both looks count"
+    # a domain with long questions that were all missed keeps its weight; one without any has none
+    only = dict(look, code={"solved": 0, "unsolved": 9}, choice={"solved": 0, "unsolved": 0})
+    cells, without, _ = settle_report.mixture(groups, [only], places)
+    assert without == ["choice"] and abs({(d, k): w for w, d, k in cells}["code", "unsolved"] - 0.5) < 1e-9
+    assert settle_report.mixture({**groups, ("code", "unsolved"): []}, [only], places)[2] == ["code unsolved"]
+
+
+def test_label_gate():
+    """Too costly, enough data or not, and only boundaries that training keeps."""
+    def write(rows):
+        labels, own, fresh = [], [], []
+        for q, domain, y, room, before, after in rows:
+            labels.append({"id": q, "sample": 0, "domain": domain, "end": 6000, "cuts": [1000, 2000, 7900][:len(y)], "y": y, "room": room, "right": y, "right_end": 1,
+                           "open": [0] * len(y), "open_end": 0, "zero_end": 0})
+            own.append({"id": q, "sample": 0, "correct": before})
+            fresh.append({"id": q, "sample": 0, "correct": after})
+        for name, table in (("labels", labels), ("replies.grades", own), ("fresh.grades", fresh)):
+            c.write_rows(c.ROOT / "train" / f"{name}.jsonl", table)
+        settle_report.labels(train_only=True)
+        return json.loads((c.ROOT / "labels.check.json").read_text())
+    with production():
+        fine = [(f"{d}{k}", d, [0, 1, 1], 8000, True, k % 40 > 0) for d in c.DOMAINS for k in range(40)]
+        assert write(fine) == {"passed": True, "too costly": [], "not enough data": []}
+        assert write([r for r in fine if r[1] != "code"] + [(f"code{k}", "code", [0, 0, 0], 8000, True, True) for k in range(40)])["not enough data"] == ["code"]
+        assert write([r for r in fine if r[1] != "math"] + [(f"math{k}", "math", [0, 1, 1], 8000, True, k % 2 > 0) for k in range(40)])["too costly"] == ["math"]
+        # the only early stops lie where training has cut the chain off
+        late = write([r for r in fine if r[1] != "math"] + [(f"math{k}", "math", [0, 0, 1], 7800, True, False) for k in range(40)])
+        assert late["not enough data"] == ["math"] and not late["too costly"]
+    (c.ROOT / "labels.check.json").unlink()
+
+
+def study_files(change, saving, cap_gap=(-15, -15), signal=False, seed=0):
+    """Every file the report reads, with made-up grades of a study of the registered size. change, saving: per domain, in
+    points and per cent; cap_gap: the two caps' accuracy against STATE's."""
+    import numpy as np
+    rng, root = np.random.default_rng(seed), c.ROOT
+    questions = [{"id": f"{d}:{b}:{k}", "domain": d, "bucket": b} for b in c.BUCKETS for d, n in c.PLAN["test"][b].items() for k in range(n)]
+    questions += [{"id": f"{d}:left:{k}", "domain": d, "bucket": "unsolved", "most": 4} for d in c.DOMAINS for k in range(c.PLAN["unsolved"])]
+    c.write_rows(root / "lists" / "test.jsonl", questions)
+    c.write_rows(root / "lists" / "train.jsonl", [])
+    (root / "lists" / "test.empty.json").write_text("{}")
+    (root / "lists" / "test.shares.json").write_text(json.dumps({d: {"solved": 60, "unsolved": 20, "screened": 300} for d in c.DOMAINS}))
+    (root / "disjoint.test.json").write_text(json.dumps({"list": c.digest(root / "lists/test.jsonl"), "train": c.digest(root / "lists/train.jsonl"), "absent": []}))
+    size = {q["id"]: int({"<2k": 1000, "2-8k": 4000}.get(q["bucket"], 0) or rng.integers(9000, 26000)) for q in questions}
+    chance = {q["id"]: 0.1 if q["bucket"] == "unsolved" else 0.9 for q in questions}
+
+    def arm(name, first, count, shift, save, wanted=lambda q: True):
+        rows = []
+        for q in filter(wanted, questions):
+            d, tokens = q["domain"], int(size[q["id"]] * (1 - save(q["domain"]) / 100))
+            right = min(1.0, max(0.0, chance[q["id"]] + shift(d) / 100))
+            for s in range(first, min(first + count, q.get("most", 99))):
+                rows.append({"id": q["id"], "sample": s, "correct": bool(rng.random() < right), "tokens": tokens + 300, "thinking_tokens": tokens, "finished": True,
+                             "status": "PASS", "closes": 1})
+        c.write_rows(root / "test" / f"{name}.grades.jsonl", rows)
+    none, change_, saving_ = (lambda d: 0), change.__getitem__, saving.__getitem__
+    arm("base_a", 0, 8, none, none)
+    arm("base_b", 8, 8, none, none)
+    for s in c.PLAN["seeds"]:
+        arm(f"s{s}", 0, 8, change_, saving_)
+    for name, gap in zip(("cap", "cap_paragraph"), cap_gap):
+        arm(name, 0, 16, lambda d: change_(d) + gap, lambda d: max(0, saving_(d)), lambda q: q["bucket"] != "unsolved")  # noqa: B023 -- used at once
+        (root / "test" / f"{name}.budget.json").write_text(json.dumps({b: {"budget": 1, "cap_tokens": 1, "state_tokens": 1} for b in c.BUCKETS}))
+    arm("confsft", 0, 8, none, lambda d: 10)
+    for name in ("weak", "brief"):
+        arm(name, 0, 4, none, lambda d: 10, lambda q: q["bucket"] == "8-32k")
+    labels = [{"id": q["id"], "sample": s, "cuts": cuts, "y": [int(x > turn) for x in cuts], "right": [int(x > turn) for x in cuts], "right_end": 1}
+              for q in questions if signal and q["bucket"] == "8-32k" for s in range(4)
+              for cuts, turn in [(list(range(8200 + int(rng.integers(0, 60)), size[q["id"]], 90)), rng.integers(9000, 20000))]]
+    c.write_rows(root / "test" / "labels.jsonl", labels)
+    for name in ("base", "s0", "s1", "s2", "confsft"):
+        c.write_rows(root / "test" / "scores" / f"{name}.jsonl", [{"id": r["id"], "sample": r["sample"], "cuts": r["cuts"],
+                     "scores": [float(rng.normal() + 2 * y * (name[0] == "s")) for y in r["y"]]} for r in labels])
+
+
+def test_report():
+    """The whole report on a study of the registered size whose truth is known: the answer is fixed before."""
+    same = lambda x: dict.fromkeys(c.DOMAINS, x)  # noqa: E731
+    draws, public, settle_report.registered = settle_report.DRAWS, settle_report.registered, lambda: {"commit": "0" * 40, "seen on the server": True}
+    settle_report.DRAWS = 1000
+    cases = {"shorter and as good": (same(0), same(35), (-15, -15), "HOLDS WITHIN 5 POINTS", None),
+             "shorter, mathematics lost": ({"math": -35, "code": 0, "choice": 0}, same(35), (-15, -15), "COLLAPSES", "accuracy in math"),
+             "the average hides a loss in mathematics": ({"math": -6, "code": 1, "choice": 1}, {"math": 50, "code": 25, "choice": 20}, (-15, -15), "HOLDS WITHIN 5 POINTS", "accuracy in math"),
+             "nothing saved": (same(0), same(2), (-15, -15), "SAFE, NO GAIN", "the verdict"),
+             "more tokens than the base": (same(0), same(-15), (-15, -15), "SAFE, NO GAIN", "a saving in code"),
+             "one cap is as good": (same(0), same(35), (-15, 3), "SAFE, NO GAIN", "the verdict"),
+             "too close to tell": (same(-4), same(35), (-15, -15), "UNDECIDED", "the verdict")}
+    try:
+        for name, (change, saving, gap, verdict, lacks) in cases.items():
+            with production():
+                study_files(change, saving, gap, signal=name == "shorter and as good")
+                settle_report.verdict(False)
+                got = json.loads((c.ROOT / "first_look.json").read_text())
+                assert got["verdict"] == verdict, (name, got["verdict"], got["decision"])
+                assert got["goes_on"] == (lacks is None) and (lacks is None or any(lacks in x for x in got["lacks"])), (name, got["lacks"])
+                assert (got["readings"]["cap"] == "NOT COMPARABLE") == (name == "more tokens than the base")
+                assert got["signal_present"] == ("PRESENT" if name == "shorter and as good" else "NOT ENOUGH DATA"), (name, got["signal_present"])
+                if name == "shorter and as good":       # one chain without a score: an error, not a smaller sample
+                    path = c.ROOT / "test" / "scores" / "s1.jsonl"
+                    c.write_rows(path, c.read_rows(path)[1:])
+                    assert "s1" in refuses(settle_report.signals, "agreement", 32)
+                    # one question has pairs and STATE wins it: no evidence
+                    rows = c.read_rows(c.ROOT / "test" / "labels.jsonl")
+                    rows = [r for r in rows if r["id"] == rows[0]["id"]]
+                    c.write_rows(c.ROOT / "test" / "labels.jsonl", rows)
+                    for model in ("base", "s0", "s1", "s2", "confsft"):
+                        c.write_rows(path.with_name(f"{model}.jsonl"), [{"id": r["id"], "sample": r["sample"], "cuts": r["cuts"], "scores": [y * (model[0] == "s") for y in r["y"]]} for r in rows])
+                    result = {}
+                    settle_report.signal_lines(result)
+                    assert result["signal_present"] == "NOT ENOUGH DATA"
+    finally:
+        settle_report.DRAWS, settle_report.registered = draws, public
+        (c.ROOT / "disjoint.test.json").unlink(missing_ok=True)
+
+
 def test_signal():
-    pairs = lambda points, near=256: settle_report.pair_shares(*(list(x) for x in list(zip(*points))[:3]), {"x": [p[3] for p in points]}, near)  # noqa: E731
+    def pairs(points, near=256):
+        return settle_report.pair_shares(*(list(x) for x in list(zip(*points))[:3]), {"x": [p[3] for p in points]}, near)[0]
+    assert settle_report.pair_shares([0, 1, 2], [9000, 9100, 9200], [1, 0, 1], {}, 256)[1] == 2
     assert pairs([(0, 9000, 1, 0.9), (1, 9100, 0, 0.1)])["x"] == 1.0
     assert pairs([(0, 9000, 1, 0.9), (0, 9100, 0, 0.1)]) == {}, "same chain"
     assert pairs([(0, 9000, 1, 0.9), (1, 9257, 0, 0.1)]) == {}, "too far apart"
@@ -502,6 +724,57 @@ def test_fingerprints():
     assert {"stopping/settle_common.py", "stopping/settle_judge.py", "evaluation/lcb_all_worker.py", "evaluation/lcb_worker.py"} <= set(used), used
 
 
+def test_altered():
+    """A result that is gone or was changed after its job stops the chain; a file that later rounds add to does not."""
+    listed = {j.name: j for j in chain.jobs()}
+    pair, notes = [listed["test.screen1"], listed["test.screen2"], listed["base_a"]], {}
+    look = lambda: chain.altered(pair, lambda name: notes.get(name, {}))  # noqa: E731
+    for name, row in (("test.screen1", 1), ("base_a", 7)):
+        out = chain.outputs(listed[name])[0]
+        with c.appender(out) as stream:
+            stream.write(json.dumps({"id": row}) + "\n")
+        notes[name] = {"state": "done", "files": chain.manifest(listed[name])}
+    screen, base = (chain.outputs(listed[n])[0] for n in ("test.screen1", "base_a"))
+    assert screen == chain.outputs(listed["test.screen2"])[0] and look() == []
+    with c.appender(screen) as stream:
+        stream.write(json.dumps({"id": 2}) + "\n")
+    assert look() == []
+    c.write_rows(base, [{"id": 8}])
+    assert len(look()) == 1
+    c.write_rows(base, [{"id": 7}, {"id": 9}])
+    assert len(look()) == 1, "longer than its only job left it"
+    c.write_rows(base, [{"id": 7}])
+    screen.unlink()
+    assert "test.screen1" in look()[0]
+    for job in listed.values():
+        chain.outputs(job)
+    shutil.rmtree(c.ROOT / "test")
+
+
+def test_grades_stay():
+    """A grade belongs to its reply and to its question's answer."""
+    from stopping.long_tasks import MATH_SUFFIX, user
+    data, replies = WORK / "gq.jsonl", WORK / "gr.jsonl"
+    q = {"id": "a", "prompt": user("What?" + MATH_SUFFIX), "answer": "42", "task": "math_boxed", "domain": "math"}
+    say = lambda value: [{"id": "a", "sample": 0, "tokens": 9, "thinking_tokens": 5, "closed": True, "finished": True,  # noqa: E731
+                          "token_ids": enc(f"<think>\nSo.\n</think>\n\nIt is \\boxed{{{value}}}.<|im_end|>")}]
+    before = sys.argv
+    sys.argv = ["settle_grade.py", "--data", str(data), "--replies", str(replies)]
+    try:
+        c.write_rows(data, [q])
+        c.write_rows(replies, say(42))
+        settle_grade.main()
+        settle_grade.main()
+        assert c.read_rows(settle_grade.grades_path(replies))[0]["correct"]
+        c.write_rows(replies, say(41))
+        assert "other replies" in refuses(settle_grade.main)
+        c.write_rows(replies, say(42))
+        c.write_rows(data, [dict(q, answer="41")])
+        assert "questions" in refuses(settle_grade.main)
+    finally:
+        sys.argv = before
+
+
 def test_plan():
     listed = chain.jobs()
     names = [j.name for j in listed]
@@ -509,7 +782,7 @@ def test_plan():
     for stage in chain.STAGES:
         mine = [j for j in listed if j.stage == stage]
         one, two = chain.simulate(mine, 1), chain.simulate(mine, 2)
-        assert two[0] <= one[0] and abs(one[1] - two[1]) < 1e-6
+        assert two[0] <= one[0] and abs(one[1] - two[1]) < 1e-6 and chain.simulate(mine, 2, True)[0] >= two[0] - 1e-9
     for job in listed:
         assert (REPO / job.command[0]).exists(), job.command
 
@@ -536,6 +809,34 @@ def test_cards():
         c.PLAN["read_tokens"] -= 1
         (c.ROOT / "accepted.tsv").unlink(missing_ok=True)
         shutil.rmtree(c.ROOT / "done")
+
+
+def test_ends():
+    """An ending the registration foresees is no fault: not tried again, not called failed. Other codes are tried once more."""
+    import time
+    runner = chain.Runner(("check",), ["0"])
+    jobs = {j.name: j for j in runner.mine}
+    for name, code in (("where", c.ENDS), ("probe", 1)):
+        runner.log(jobs[name]).write_text("a reason\n")
+        runner.running[name] = (jobs[name], SimpleNamespace(poll=lambda code=code: code), None, time.time())
+        runner.tries[name] = 1
+        runner.check(name)
+    assert runner.ended == "where" and runner.failed is None and not runner.running and not runner.done("where")
+    # the real stages want the tests and the smoke run, passed with the code that is here
+    here, chain.HERE = chain.HERE, WORK / "receipts"
+    chain.HERE.mkdir()
+    try:
+        chain.code_print, old = (lambda reports=True: f"now {reports}"), chain.code_print
+        assert "settle_test.py" in refuses(chain.tested)
+        for name in chain.RECEIPTS:
+            chain.receipt(name)
+        chain.tested()
+        chain.code_print = lambda reports=True: f"later {reports}"
+        assert "other code" in refuses(chain.tested)
+    finally:
+        chain.HERE, chain.code_print = here, old
+    assert chain.code_print(True) != chain.code_print(False)
+    shutil.rmtree(c.ROOT / "done")
 
 
 # ---- the whole chain with a stand-in engine --------------------------------------------------------------------
@@ -679,6 +980,8 @@ def main():
             print(f"FAIL  {name}", flush=True)
             failed.append(name)
     shutil.rmtree(WORK, ignore_errors=True)
+    if not failed and not wanted and code_tasks.sandbox_command is SANDBOX:
+        chain.receipt("settle_tests.json")      # chains/settle.py starts nothing real without it
     print("ALL OK" if not failed else f"FAILED: {', '.join(failed)}")
     sys.exit(bool(failed))
 

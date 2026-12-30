@@ -12,7 +12,7 @@ label   X/labels.jsonl: per chain "cuts" and "y" (1 = stop: this and every later
         Programs count as equal when they pass exactly the same tests; one that passes none equals nothing, like an empty
         answer. Otherwise right or wrong plays no part. "right" and "right_end" say whether each forced answer is right, "open"
         and "open_end" whether it ended before it was complete, "zero_end" whether the last program passes no test: only
-        the reports read these, never the training.
+        the reports read these, never the training. "room": training keeps only boundaries below it (8,192 tokens with the prompt).
 fresh   X/fresh.jsonl: replies in the usual form (thinking up to the first "stop" boundary, </think>, an answer in
         the model's own words), graded like any other by stopping/settle_grade.py. Only chains that have such a boundary:
         one without it has no early stop to describe. Describes the labels; trains nothing.
@@ -74,25 +74,36 @@ def own_answer(task, text):
 
 
 def choose_form(agree):
-    """Registered: the form that agrees more often with the chain's own answer; the single newline below 2 points."""
-    share = {name: 100 * sum(values) / max(1, len(values)) for name, values in agree.items()}
-    return ("newline" if abs(share["as_is"] - share["newline"]) < 2 else max(share, key=share.get)), share
+    """Registered: the form that agrees more often with the chain's own answer; the single newline below 2 points. Counted in
+    whole answers: 323 against 313 of 500 are exactly 2 points, which a division would turn into a little less."""
+    right = {name: sum(map(bool, values)) for name, values in agree.items()}
+    places = max(1, len(agree["newline"]))
+    return ("newline" if 100 * abs(right["as_is"] - right["newline"]) < 2 * places else max(right, key=right.get)), {n: 100 * v / places for n, v in right.items()}
+
+
+def pick_ends(ends, wanted):
+    """{chain: its paragraph ends} -> [(chain, end)]: three of every chain by chance, up to six where that is not enough."""
+    mixed = {k: random.Random(f"form:{k}").sample(v, len(v)) for k, v in ends.items()}
+    for most in (3, 4, 5, 6):
+        found = [(k, cut) for k, v in mixed.items() for cut in v[:most]]
+        if len(found) >= wanted:
+            break
+    return found
 
 
 def run_form():
     tokenizer = c.tokenizer_of()
     questions = {r["id"]: r for r in c.read_rows(c.ROOT / "probe" / "questions.jsonl")}
-    chosen, own = [], {}
-    for k, r in enumerate(probe_replies()):
+    own, ends, replies = {}, {}, probe_replies()
+    for k, r in enumerate(replies):
         q = questions[r["id"]]
         if not (r["closed"] and r["finished"]) or q["task"] == "code_io":
             continue
         own[k] = own_answer(q["task"], tokenizer.decode(r["token_ids"], skip_special_tokens=True))
         pieces = tokenizer.convert_ids_to_tokens(r["token_ids"])
-        ends = [cut for cut in c.places(tokenizer, r["token_ids"], c.thinking_end(r)) if cut >= 32 and pieces[cut - 1].endswith("ĊĊ")]
-        rng = random.Random(f"form:{r['id']}:{r['sample']}")
         if own[k]:
-            chosen += [(k, q, r["token_ids"][:cut]) for cut in rng.sample(ends, min(3, len(ends)))]
+            ends[k] = [cut for cut in c.places(tokenizer, r["token_ids"], c.thinking_end(r)) if cut >= 32 and pieces[cut - 1].endswith("ĊĊ")]
+    chosen = [(k, questions[replies[k]["id"]], replies[k]["token_ids"][:cut]) for k, cut in pick_ends(ends, c.PLAN["form_places"])]
     if len(chosen) < c.PLAN["form_places"] and not c.SMOKE:
         raise SystemExit(f"only {len(chosen)} paragraph ends for the choice of the form, {c.PLAN['form_places']} are registered")
     chosen = random.Random("form").sample(chosen, min(c.PLAN["form_places"], len(chosen)))
@@ -118,7 +129,7 @@ def read(a):
     tokenizer, name = c.tokenizer_of(), form()
     questions = {r["id"]: r for r in c.read_rows(a.data) if not a.bucket or r["bucket"] == a.bucket}
     out = a.out / "reads.jsonl"
-    c.claim(out, form=name, replies=str(a.replies), made=json.loads(Path(f"{a.replies}.made.json").read_text()), headers=c.HEADER,
+    c.claim(out, form=name, replies=str(a.replies), chains=c.digest(a.replies), questions=c.digest(a.data), made=json.loads(Path(f"{a.replies}.made.json").read_text()), headers=c.HEADER,
             boundaries=[c.PLAN["boundaries"], c.PLAN["code_boundaries"]], tokens=[c.PLAN["read_tokens"], c.PLAN["program_tokens"]])
     have = c.keyed(c.read_rows(out), out)
     chains = [r for key, r in c.keyed(c.read_rows(a.replies), a.replies).items()
@@ -165,6 +176,7 @@ def judge(questions, reads, out):
     from stopping.long_tasks import judge_workers
     from stopping.settle_judge import judge as run_programs, require
     path = out / "verdicts.jsonl"
+    c.claim(path, tests=c.fingerprint({r["id"]: questions[r["id"]]["tests"] for r in reads}))
     seen = {r["key"]: r for r in c.read_rows(path)}
     items = {}
     for r in reads:
@@ -193,7 +205,8 @@ def label(a):
     reads = c.read_rows(a.out / "reads.jsonl")
     code = [r for r in reads if questions[r["id"]]["task"] == "code_io"]
     marks = judge(questions, code, a.out) if code else {}
-    rows, count = [], collections.defaultdict(collections.Counter)
+    rows, count, tokenizer = [], collections.defaultdict(collections.Counter), c.tokenizer_of()
+    room = {q: c.PLAN["cap_train"] - len(chat.prompt_ids(tokenizer, r["prompt"])) for q, r in questions.items()}
     for r in reads:
         q = questions[r["id"]]
         answers, terminal = r["answers"], r["terminal"]
@@ -203,7 +216,7 @@ def label(a):
             answers, terminal = [marks[program_key(r["id"], p)] for p in answers], marks[program_key(r["id"], terminal)]
         y = c.agreement(q["task"], answers, terminal)
         zero = int(q["task"] == "code_io" and "1" not in terminal)
-        rows.append({"id": r["id"], "sample": r["sample"], "domain": q["domain"], "end": r["end"], "cuts": r["cuts"], "y": y,
+        rows.append({"id": r["id"], "sample": r["sample"], "domain": q["domain"], "end": r["end"], "cuts": r["cuts"], "y": y, "room": room[r["id"]],
                      "right": [int(right(answer)) for answer in answers], "right_end": int(right(terminal)),
                      "open": r["open"], "open_end": r["open_end"], "zero_end": zero})
         count[q["domain"]].update(chains=1, places=len(y), stops=sum(y), empty=not terminal, zero=zero, open=r["open_end"], none=not any(y),

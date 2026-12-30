@@ -119,9 +119,11 @@ def judge(items, first_failure, workers=None, quiet=None):
     silent = lambda key: key not in found or "J" in found[key]  # noqa: E731
     slow = [i for i in items if not silent(i[0]) and "T" in found[i[0]]]
     lost = [i for i in items if silent(i[0])]
-    if slow and workers > quiet:
-        again = run_shares(split(slow, quiet), first_failure)
-        found.update({k: v for k, v in again.items() if "J" not in v})
+    if slow:                                # whatever the number of workers was: the machine may have been busy with other things
+        for item in slow:
+            del found[item[0]]
+        found.update(run_shares(split(slow, quiet), first_failure))
+        lost += [i for i in slow if silent(i[0])]       # the first run's time limit is no verdict, nor is the second's silence
     breaks = set()
     for item in lost:                       # one sandbox each, one at a time
         found.pop(item[0], None)

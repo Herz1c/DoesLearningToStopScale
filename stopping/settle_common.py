@@ -52,6 +52,9 @@ PLAN = {
     "candidates": 500,                              # per domain and look: 3 x 500 = the registered 1,500
     "min_long": 100,
     "form_places": 500, "math500": 500, "math500_samples": 4,
+    "probe": {"math": 160, "code": 60, "choice": 160},          # only without the earlier calibration; programs give no place for the form
+    "label_questions": 20,                          # a domain's labels count as checked only with this many questions that have an early stop
+    "signal_questions": 30, "signal_pairs": 100,    # fewer than this say nothing about the same-question signal
     "unsolved": 8, "unsolved_samples": 4,           # long questions the base missed twice: per domain, replies per arm
     "min_second": 100, "tight": 32,                 # new long questions a second look needs; the signal's main distance
     "side_samples": 4, "weak": 0.025,               # replies of the two side arms (long questions only); the weaker stop weight
@@ -68,6 +71,7 @@ if SMOKE:
         "test": {b: {"math": 2, "code": 2, "choice": 2} for b in ("<2k", "2-8k", "8-32k")},
         "test2": {"8-32k": {"math": 2, "code": 2, "choice": 2}},
         "candidates": 24, "min_long": 0, "form_places": 40, "math500": 16, "math500_samples": 2,
+        "probe": {"math": 6, "code": 6, "choice": 6}, "label_questions": 1, "signal_questions": 1, "signal_pairs": 1,
         "unsolved": 1, "unsolved_samples": 2, "min_second": 0, "tight": 128, "side_samples": 2, "cap_answer": 2048, "base_samples": 4, "samples": 2, "signal_samples": 2, "epochs": 1,
     })
 BUCKETS = ("<2k", "2-8k", "8-32k")
@@ -80,18 +84,34 @@ def bucket_of(thinking):
     return "<2k" if thinking < PLAN["short"] else "2-8k" if thinking < PLAN["long"] else "8-32k"
 
 
+ENDS = 10
+
+
+class Ends(SystemExit):
+    """The study ends here, by its own rules: not a fault, so chains/settle.py neither tries again nor calls it one."""
+
+    def __init__(self, why):
+        super().__init__(ENDS)
+        self.why = why
+        print(why, flush=True)
+
+    def __str__(self):
+        return self.why
+
+
 # ---- files ---------------------------------------------------------------------------------------------------
 
-def read_rows(path):
+def read_rows(path, whole=False):
     """Rows of a jsonl file; a missing file is empty. A row counts once its line has ended: what a killed job left of its
-    last line is no row, even when it happens to be whole - appender() cuts off exactly the same."""
+    last line is no row, even when it happens to be whole - appender() cuts off exactly the same. whole=True is for files
+    this study did not write: there the last line counts too, ended or not."""
     path = Path(path)
     if not path.exists():
         return []
     rows = []
     with path.open(encoding="utf-8", newline="\n") as stream:
         for k, line in enumerate(stream):
-            if not line.endswith("\n") or not line.strip():
+            if not (whole or line.endswith("\n")) or not line.strip():
                 continue
             try:
                 rows.append(json.loads(line))

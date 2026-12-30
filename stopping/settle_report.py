@@ -15,6 +15,7 @@ it uses 97.06% intervals at both looks (Pocock's bound for two looks, 5% togethe
 import argparse
 import collections
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -161,27 +162,46 @@ def cleared(kind):
 
 
 def registered():
-    """Both lists' SHA-256 are in PREREGISTRATION.md as it was pushed, not only in the file here."""
+    """Both lists' SHA-256 are in PREREGISTRATION.md as it was pushed, not only in the file here. Which public commit that was
+    is kept in <root>/registered.json; the server is asked, and when it cannot be reached, that is written there."""
     import subprocess
-    shown = subprocess.run(["git", "show", "@{upstream}:PREREGISTRATION.md"], capture_output=True)
+    git = lambda *words, **more: subprocess.run(["git", *words], capture_output=True, **more)  # noqa: E731
+    shown = git("show", "@{upstream}:PREREGISTRATION.md")
     if shown.returncode:
         raise SystemExit(f"cannot read the pushed PREREGISTRATION.md: {shown.stderr.decode(errors='replace').strip()} (the branch needs an upstream: git push -u)")
+    said = shown.stdout.decode("utf-8")
     for kind in ("train", "test"):
-        if c.digest(c.ROOT / "lists" / f"{kind}.jsonl") not in shown.stdout.decode("utf-8"):
+        if c.digest(c.ROOT / "lists" / f"{kind}.jsonl") not in said:
             raise SystemExit(f"add the SHA-256 of {c.ROOT}/lists/{kind}.jsonl to PREREGISTRATION.md, commit and push it (elsewhere? then git pull here), and start again")
+    unsaid = [p for p in cleared("test") if f"MISSING_OK {p}" not in said]
+    if unsaid:
+        raise SystemExit(f"the pushed PREREGISTRATION.md has no line \"MISSING_OK <file>\" for {', '.join(unsaid)}")
+    note = c.ROOT / "registered.json"
+    if not note.exists():
+        here = git("rev-parse", "@{upstream}").stdout.decode().strip()
+        remote, _, branch = git("rev-parse", "--abbrev-ref", "@{upstream}").stdout.decode().strip().partition("/")
+        try:
+            there = git("ls-remote", remote, f"refs/heads/{branch}", timeout=30, env=dict(os.environ, GIT_TERMINAL_PROMPT="0")).stdout.decode().split()[:1]
+        except subprocess.TimeoutExpired:
+            there = []
+        if there and there[0] != here:
+            raise SystemExit(f"the server has another commit of {branch} ({there[0][:9]}) than the one known here ({here[:9]}): git pull, then start again")
+        c.write_rows(note, [{"commit": here, "seen on the server": bool(there), "lists": {k: c.digest(c.ROOT / "lists" / f"{k}.jsonl") for k in ("train", "test")}}])
+    return json.loads(note.read_text())
 
 
 def ready(gate_only=False):
     """Stops the chain unless the study may start. A smoke run needs neither a passed gate nor registered lists."""
     if not c.SMOKE and not json.loads((c.ROOT / f"gate{c.TRY}.json").read_text())["passed"]:
-        raise SystemExit("the replication did not pass: as registered, the study is not run. Look for faults in the code; at most two repeats "
-                         f"(ATTEMPT={c.ATTEMPT + 1} python chains/settle.py check ...), each noted in PREREGISTRATION.md.")
+        raise c.Ends("the replication did not pass: as registered, the study is not run. A repeat uses the same questions and seed, so without a fault found and "
+                     "corrected it ends the same way; at most two "
+                     f"(ATTEMPT={c.ATTEMPT + 1} python chains/settle.py check ...), each after a line \"Attempt {c.ATTEMPT + 1}: <the fault>\" in PREREGISTRATION.md.")
     if gate_only:
         return print("smoke run: no gate" if c.SMOKE else "gate passed")
     absent = cleared("test")
     if not c.SMOKE:
         if not json.loads((c.ROOT / "labels.check.json").read_text())["passed"]:
-            raise SystemExit("the training labels cost too much accuracy: as registered, nothing is trained on them (see labels.train.md)")
+            raise c.Ends("the training labels cost too much accuracy, or too few of them could be checked: as registered, nothing is trained on them (see labels.train.md)")
         registered()
     print(("smoke run: no gate" if c.SMOKE else "gate passed, both lists registered") + ", test list clear of earlier questions"
           + (f" except {', '.join(absent)}, which were missing" if absent else ""))
@@ -192,8 +212,9 @@ def ready(gate_only=False):
 def labels(train_only=False):
     """What the first "stop" costs. Only chains that have one before their own end can say anything about it; the others are
     counted, not averaged in as if nothing had changed. On the training chains it is a gate: a domain whose labels lose
-    5 points or more, with an interval below 0, stops the study before anything is trained."""
-    bad, notes = [], []
+    5 points or more, with an interval below 0, stops the study before anything is trained; so does one with too few early
+    stops to tell. There only boundaries that training keeps are looked at."""
+    bad, few, notes = [], [], []
     lines = ["| Chains | Domain | Their thinking | Chains | With an early stop | Boundaries that say stop | First stop at | Own answer right | Fresh answer there right | Difference |",
              "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for kind, own in (("train", c.ROOT / "train" / "replies.jsonl"), ("test", c.ROOT / "test" / "base_a.jsonl"))[:1 if train_only else 2]:
@@ -201,6 +222,9 @@ def labels(train_only=False):
         grades, fresh = c.keyed(c.read_rows(grades_path(own))), c.keyed(c.read_rows(folder / "fresh.grades.jsonl"))
         groups, lost = collections.defaultdict(list), []
         for r in c.read_rows(folder / "labels.jsonl"):
+            if kind == "train":
+                r = dict(r, y=[y for cut, y in zip(r["cuts"], r["y"]) if cut < r["room"]], cuts=[cut for cut in r["cuts"] if cut < r["room"]],
+                         open=[o for cut, o in zip(r["cuts"], r["open"]) if cut < r["room"]])
             key, first = (r["id"], r["sample"]), next((cut for cut, y in zip(r["cuts"], r["y"]) if y), None)
             if key not in grades or (first is not None and key not in fresh):
                 lost.append(key)
@@ -210,17 +234,24 @@ def labels(train_only=False):
             raise SystemExit(f"{kind}: {len(lost)} labelled chains have no grade or no fresh answer (e.g. {lost[0]})")
         for domain in sorted({d for d, _ in groups}):
             every = [x for (d, _), rows in groups.items() if d == domain for x in rows]
-            stops, by_question = sum(sum(r["y"]) for r, *_ in every), collections.defaultdict(list)
+            stops, by_question, whole = sum(sum(r["y"]) for r, *_ in every), collections.defaultdict(list), collections.defaultdict(list)
             for r, first, mine, there in every:
                 if first is not None:
                     by_question[r["id"]].append(100 * (there - mine))
+                    if not r["open_end"] and not r["open"][r["cuts"].index(first)]:
+                        whole[r["id"]].append(by_question[r["id"]][-1])
+            loose = sum(sum(y and (o or r["open_end"]) for y, o in zip(r["y"], r["open"])) for r, *_ in every)
             share = lambda count, of: 100 * count / max(1, of)  # noqa: E731
             notes.append(f"- {kind}, {domain}: {share(sum(sum(r['y']) for r, *_ in every if not r['right_end']), stops):.1f}% of the stop labels are in chains whose last "
                          f"answer is wrong; last answer cut off in {share(sum(r['open_end'] for r, *_ in every), len(every)):.1f}% of the chains, a program passing no test in "
-                         f"{share(sum(r['zero_end'] for r, *_ in every), len(every)):.1f}%")
+                         f"{share(sum(r['zero_end'] for r, *_ in every), len(every)):.1f}%; {share(loose, stops):.1f}% of the stop labels rest on an answer that was cut off")
+            if kind == "train" and len(by_question) < c.PLAN["label_questions"]:
+                few.append(domain)
             if by_question:
-                cost = interval(lambda v: np.mean(v, -1), [sum(v) / len(v) for v in by_question.values()])
-                notes[-1] += f"; the first stop costs {text(cost)} over {len(by_question)} questions"
+                mean = lambda table: interval(lambda v: np.mean(v, -1), [sum(v) / len(v) for v in table.values()])  # noqa: E731
+                cost = mean(by_question)
+                notes[-1] += f"; the first stop costs {text(cost)} over {len(by_question)} questions" + (
+                    f", {text(mean(whole))} over the {len(whole)} where no answer was cut off" if whole else "")
                 if kind == "train" and exact(cost[0]) <= -5.0 and cost[2] < 0:
                     bad.append(domain)
         for (domain, bucket), rows in sorted(groups.items()):
@@ -235,8 +266,10 @@ def labels(train_only=False):
             lines.append(line)
     lines += ["", "The last four columns are over the chains with an early stop only.", "", *notes]
     if train_only:
-        (c.ROOT / "labels.check.json").write_text(json.dumps({"passed": not bad, "too costly": bad}))
-        lines += ["", f"LABELS {'PASS' if not bad else 'FAIL in ' + ', '.join(bad)} (a domain fails at -5.0 pp or worse with an interval below 0)"]
+        (c.ROOT / "labels.check.json").write_text(json.dumps({"passed": not bad and not few, "too costly": bad, "not enough data": few}))
+        lines += ["", f"LABELS {'PASS' if not bad and not few else 'DO NOT PASS'}" + (f"; too costly: {', '.join(bad)}" if bad else "")
+                  + (f"; NOT ENOUGH DATA: {', '.join(few)} (fewer than {c.PLAN['label_questions']} questions with an early stop)" if few else "")
+                  + " (a domain is too costly at -5.0 pp or worse with an interval below 0)"]
     (c.ROOT / ("labels.train.md" if train_only else "labels.md")).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 
@@ -262,19 +295,19 @@ def length_curve(depths, settled):
 
 
 def pair_shares(sample, depth, settled, scores, near):
-    """AUROC within one question for each score: pairs of a settled and an unsettled boundary from two different chains, at
-    most `near` tokens apart. The score "clock" is the depth itself. {} without such a pair."""
+    """(AUROC within one question for each score, number of pairs): pairs of a settled and an unsettled boundary from two different
+    chains, at most `near` tokens apart. The score "clock" is the depth itself. ({}, 0) without such a pair."""
     sample, depth, settled = np.asarray(sample), np.asarray(depth), np.asarray(settled, bool)
     no, yes = np.flatnonzero(~settled), np.flatnonzero(settled)
     use = (sample[no][:, None] != sample[yes][None]) & (np.abs(depth[no][:, None] - depth[yes][None]) <= near)
     if not use.any():
-        return {}
+        return {}, 0
     found = {}
     for name, values in {**scores, "clock": depth}.items():
         values = np.asarray(values, float)
         gap = (values[yes][None] - values[no][:, None])[use]
         found[name] = float(np.mean((gap > 0) + 0.5 * (gap == 0)))
-    return found
+    return found, int(use.sum())
 
 
 def stays(row, what):
@@ -286,34 +319,37 @@ def stays(row, what):
 
 
 def signals(what, near):
-    """{score: {question id: AUROC}} on the same pairs for every score."""
-    folder = c.ROOT / "test"
+    """({score: {question id: AUROC}} on the same pairs for every score, number of pairs). Every model needs a score at every
+    labelled boundary of that depth: a missing one is an error, not a smaller sample."""
+    folder, (low, high) = c.ROOT / "test", c.PLAN["deep"]
     rows = {(r["id"], r["sample"]): r for r in c.read_rows(folder / "labels.jsonl")}
-    names = [p.stem for p in sorted((folder / "scores").glob("*.jsonl"))]
+    names = ["base", *(f"s{s}" for s in c.PLAN["seeds"]), "confsft"]
     scored = {n: {(r["id"], r["sample"]): r for r in c.read_rows(folder / "scores" / f"{n}.jsonl")} for n in names}
-    if len({frozenset(t) for t in scored.values()}) > 1:
-        raise SystemExit("the models were not scored on the same chains")
+    wanted = {key: [cut for cut in r["cuts"] if low <= cut <= high] for key, r in rows.items()}
+    wanted = {key: cuts for key, cuts in wanted.items() if cuts}
+    for n, table in scored.items():
+        if {key: r["cuts"] for key, r in table.items()} != wanted or any(len(r["scores"]) != len(r["cuts"]) for r in table.values()):
+            raise SystemExit(f"the scores of {n} are not those of all {len(wanted)} labelled chains and their boundaries ({len(table)} chains there)")
     places = collections.defaultdict(lambda: ([], [], [], {n: [] for n in names}))
-    for key in sorted(scored[names[0]]) if names else []:
+    for key in sorted(wanted):
         cuts, settled = scored[names[0]][key]["cuts"], dict(zip(rows[key]["cuts"], stays(rows[key], what)))
         sample, depth, state, scores = places[key[0]]
         sample += [key[1]] * len(cuts)
         depth += cuts
         state += [settled[cut] for cut in cuts]
         for n in names:
-            if scored[n][key]["cuts"] != cuts:
-                raise SystemExit("the models were not scored at the same boundaries")
             scores[n] += scored[n][key]["scores"]
-    table = collections.defaultdict(dict)
+    table, pairs = collections.defaultdict(dict), 0
     curve = length_curve({q: p[1] for q, p in places.items()}, {q: p[2] for q, p in places.items()}) if places else {}
     for q, (sample, depth, state, scores) in places.items():
-        found = pair_shares(sample, depth, state, {**scores, "length curve": curve[q]}, near)
+        found, count = pair_shares(sample, depth, state, {**scores, "length curve": curve[q]}, near)
+        pairs += count
         seeds = [v for n, v in found.items() if n[:1] == "s" and n[1:].isdigit()]
         if seeds:
             found = {"STATE": float(np.mean(seeds)), **found}
         for n, v in found.items():
             table[n][q] = v
-    return table
+    return table, pairs
 
 
 def signal_lines(result):
@@ -326,21 +362,22 @@ def signal_lines(result):
     show_ = lambda v, sign="": f"{v[0]:{sign}.3f} [{v[1]:{sign}.3f}, {v[2]:{sign}.3f}]"  # noqa: E731
     for what in ("agreement", "correct"):
         for near in sorted({*c.PLAN["near"], c.PLAN["tight"]}):
-            table = signals(what, near)
+            table, pairs = signals(what, near)
             for name, values in table.items():
                 ids = sorted(values)
                 mine = [values[q] for q in ids]
                 over = {other: interval(difference, mine, [table[other][q] for q in ids]) for other in rivals if other in table and other != name}
                 value = interval(lambda v: np.mean(v, -1), mine)
-                result.setdefault("signal", {}).setdefault(what, {}).setdefault(str(near), {})[name] = {"auroc": value, "over": over, "questions": len(ids)}
+                result.setdefault("signal", {}).setdefault(what, {}).setdefault(str(near), {})[name] = {"auroc": value, "over": over, "questions": len(ids), "pairs": pairs}
                 if name in ("STATE", "confsft", *rivals):           # single seeds: in the json file
                     lines.append(f"| {what} | {near} | {name} | {show_(value)} | " + " | ".join(show_(over[r], "+") if r in over else "-" for r in rivals) + f" | {len(ids)} |")
     main_ = result.get("signal", {}).get("agreement", {}).get(str(c.PLAN["tight"]), {}).get("STATE")
-    if main_:
-        present = all(exact(main_["over"][other][1]) > 0 for other in rivals)
-        result["signal_present"] = present
-        lines += ["", f"Same-question signal at most {c.PLAN['tight']} tokens apart: {'PRESENT' if present else 'NOT SHOWN'} "
-                      "(present = above the clock, the length curve and the base model, each with an interval above 0)"]
+    questions, pairs = (main_["questions"], main_["pairs"]) if main_ else (0, 0)
+    enough = questions >= c.PLAN["signal_questions"] and pairs >= c.PLAN["signal_pairs"]
+    result["signal_present"] = state = ("NOT ENOUGH DATA" if not enough else "PRESENT" if all(exact(main_["over"][other][1]) > 0 for other in rivals) else "NOT SHOWN")
+    lines += ["", f"Same-question signal at most {c.PLAN['tight']} tokens apart: {state}, {questions} questions with {pairs} pairs "
+                  f"(at least {c.PLAN['signal_questions']} and {c.PLAN['signal_pairs']} are needed; present = above the clock, the length curve and the base model, each "
+                  "with an interval above 0; the intervals take the length curve as it is)"]
     return lines
 
 
@@ -348,11 +385,13 @@ def signal_lines(result):
 
 def readings(change, saving, *against_caps):
     """Three questions, each with its own "not known yet". Every argument: (value, low, high) with the decision's intervals.
-    There are two caps, cut anywhere and cut at a paragraph: better means better than both, no better than one is enough."""
-    change, saving, *caps = [[exact(x) for x in v] for v in (change, saving, *against_caps)]
+    There are two caps, cut anywhere and cut at a paragraph: better means better than both, no better than one is enough.
+    Better asks for 2 points as well as for an interval above 0, so nothing can be better and no better at once. A cap that
+    cannot be brought to STATE's tokens, because STATE spends more than the base, comes as None."""
+    change, saving, *caps = [v and [exact(x) for x in v] for v in (change, saving, *against_caps)]
     return {"accuracy": "HARMFUL" if change[0] <= -5.0 and change[2] < 0 else "SAFE" if change[1] > -5.0 else "UNCLEAR",
             "saving": "ENOUGH" if saving[1] >= 10 else "TOO LITTLE" if saving[2] < 10 else "UNCLEAR",
-            "cap": "BETTER" if all(v[1] > 0 for v in caps) else "NO BETTER" if any(v[2] < 2.0 for v in caps) else "UNCLEAR"}
+            "cap": "NOT COMPARABLE" if None in caps else "NO BETTER" if any(v[2] < 2.0 for v in caps) else "BETTER" if all(v[1] > 0 and v[0] >= 2.0 for v in caps) else "UNCLEAR"}
 
 
 def verdict_of(change, saving, *against_caps):
@@ -366,6 +405,23 @@ def verdict_of(change, saving, *against_caps):
         if read["saving"] == "TOO LITTLE" or read["cap"] == "NO BETTER":
             return "SAFE, NO GAIN"
     return "UNDECIDED"
+
+
+def goes_on(final, domains):
+    """May a method be built on STATE? Stricter than the verdict, which averages the domains: a loss in mathematics can hide
+    behind code that was hardly shortened, as it did with the "trace" adapter. domains: {domain: (change, saving)}, 95% intervals.
+    Returns what is missing; nothing missing = yes."""
+    lacks = [] if final == "HOLDS WITHIN 5 POINTS" else ["the verdict"]
+    for domain in ("math", "code"):
+        if domain not in domains:
+            lacks.append(f"long questions of {domain}")
+            continue
+        change, saving = domains[domain]
+        if exact(change[0]) < -3.0:
+            lacks.append(f"accuracy in {domain} (at least -3.0 pp measured)")
+        if exact(saving[1]) <= 0:
+            lacks.append(f"a saving in {domain} (interval above 0)")
+    return lacks
 
 
 def curve(questions, arms, base):
@@ -389,8 +445,18 @@ def curve(questions, arms, base):
     return lines, found
 
 
-def missed(questions, arms, base, base_a, base_b):
-    """Two checks on the choice of long questions; no part in the verdict."""
+def mixture(groups, shares, places):
+    """[(weight, domain, kind)] for all long questions with the registered mix of domains, and the domains left out. Within a
+    domain "solved" and "unsolved" weigh as often as screening met them, in all looks together. A domain in which screening met
+    no long question has none to stand for; the others share its weight. shares: one table per look."""
+    met = {d: {kind: sum(table[d][kind] for table in shares) for kind in ("solved", "unsolved")} for d in places}
+    there = [d for d in places if sum(met[d].values())]
+    total = sum(places[d] for d in there)
+    cells = [(places[d] / total * met[d][kind] / sum(met[d].values()), d, kind) for d in there for kind in ("solved", "unsolved")]
+    return [x for x in cells if x[0]], [d for d in places if d not in there], [f"{d} {kind}" for w, d, kind in cells if w and not groups[(d, kind)]]
+
+
+def missed(questions, arms, base, base_a, base_b, kinds):
     state, right = arms["STATE"], lambda q: 100 * (arms["STATE"][q]["right"] - base[q]["right"])
     lines, found = ["", "**How the long questions were chosen** (no part in the verdict)", ""], {}
     long = sorted(q for q, r in questions.items() if r["bucket"] == LONG)
@@ -402,27 +468,20 @@ def missed(questions, arms, base, base_a, base_b):
         lines.append(f"- on those, STATE against the base's first half of replies: {text(value)}")
     found["base_against_base"] = value = interval(points, column(base_b, long, "right"), column(base_a, long, "right"))
     lines.append(f"- the base against itself, second half of its replies minus the first: {text(value)} (no change is there, so this is the noise)")
-    path = c.ROOT / "lists" / "test.shares.json"
-    if left and path.exists():
+    if left:
         value = found["unsolved"] = interval(points, column(state, left, "right"), column(base, left, "right"))
         spent = interval(saved, column(state, left, "tokens"), column(base, left, "tokens"))
         lines.append(f"- {len(left)} long questions the base missed in both screening replies (left out by the rule \"at least one right\"): "
                      f"base {100 * np.mean(column(base, left, 'right')):.1f}% right, STATE {text(value)}, saved {text(spent, '%')}")
-        shares, cells, gone = json.loads(path.read_text()), [], []
-        for domain in c.DOMAINS:
-            groups = {"solved": [q for q in long if questions[q]["domain"] == domain], "unsolved": [q for q in left if questions[q]["domain"] == domain]}
-            total = shares[domain]["solved"] + shares[domain]["unsolved"]
-            for kind, ids in groups.items():
-                weight = len(groups["solved"]) / len(long) * (shares[domain][kind] / total if total else 0)
-                if weight and ids:
-                    cells.append((weight, [right(q) for q in ids]))
-                elif weight:
-                    gone.append(f"{domain} {kind}")
-        if gone:
-            lines.append(f"- no estimate for all long questions: none measured of {', '.join(gone)}")
-        elif cells:
-            value = found["all_long"] = weighted(cells)
-            lines.append(f"- both kinds together, weighted by how often each was met in screening: {text(value)}")
+        groups = {(d, kind): [q for q in ids if questions[q]["domain"] == d] for kind, ids in (("solved", long), ("unsolved", left)) for d in c.DOMAINS}
+        cells, without, gone = mixture(groups, [json.loads((c.ROOT / "lists" / f"{kind}.shares.json").read_text()) for kind in kinds], c.PLAN["test"][LONG])
+        if gone or not cells:
+            lines.append(f"- no estimate for all long questions: none measured of {', '.join(gone) or 'any kind'}")
+        else:
+            value = found["all_long"] = weighted([(w, [right(q) for q in groups[(d, kind)]]) for w, d, kind in cells])
+            lines.append(f"- both kinds together: {text(value)}. This stands for long questions of these sources in the registered mix of domains ("
+                         + ", ".join(f"{d} {n}" for d, n in c.PLAN["test"][LONG].items() if d not in without) + "), within a domain weighted by how often screening met each kind"
+                         + (f"; no long question at all was met in {', '.join(without)}" if without else "") + ". It is no estimate for long questions in general.")
     return lines, found
 
 
@@ -431,8 +490,7 @@ def verdict(second):
     if second and not c.SMOKE and json.loads((c.ROOT / "first_look.json").read_text())["verdict"] != "UNDECIDED":
         raise SystemExit("the first look was not UNDECIDED: as registered, there is no second one")
     absent = {name for kind in kinds for name in cleared(kind)}
-    if not c.SMOKE:
-        registered()
+    public = {} if c.SMOKE else registered()
     questions = {r["id"]: r for kind in kinds for r in c.read_rows(c.ROOT / "lists" / f"{kind}.jsonl")}
     new = sum(r["bucket"] == LONG for r in c.read_rows(c.ROOT / "lists" / f"{kinds[-1]}.jsonl"))
     if new < c.PLAN["min_second" if second else "min_long"] or not new:
@@ -450,7 +508,7 @@ def verdict(second):
         longer = {q: r for q, r in questions.items() if r["bucket"] == LONG}
         arms[f"STATE with stop weight {c.PLAN['weak']}, one seed"] = arm(files("weak"), longer, c.PLAN["side_samples"])
         arms["Base asked to be brief"] = arm(files("brief"), longer, c.PLAN["side_samples"])
-    result, lines = {}, []
+    result, lines, apart, domains = {}, [], set(), {}
     for bucket in c.BUCKETS:
         ids = sorted(q for q, r in questions.items() if r["bucket"] == bucket)
         if not ids:
@@ -473,28 +531,36 @@ def verdict(second):
             against = interval(points, column(arms["STATE"], ids, "right"), column(cap, ids, "right"))
             result[bucket][f"STATE against {name}"] = against
             spent = [float(np.mean(column(t, ids, "tokens"))) for t in (cap, arms["STATE"], base)]
-            level = abs(spent[0] / spent[1] - 1) <= 0.0201 or (spent[1] >= spent[0] and abs(spent[0] / spent[2] - 1) < 1e-9)     # or never cut: the base itself
-            lines.append(f"- STATE against \"{name}\": {text(against)}, {spent[1]:.0f} and {spent[0]:.0f} tokens" + ("" if level else " - NOT COMPARABLE, over 2% apart"))
-            if bucket == LONG and not level and not c.SMOKE:
+            level = abs(spent[0] / spent[1] - 1) <= 0.0201
+            more = not level and spent[1] > spent[0] and abs(spent[0] / spent[2] - 1) < 1e-9
+            lines.append(f"- STATE against \"{name}\": {text(against)}, {spent[1]:.0f} and {spent[0]:.0f} tokens" + (
+                "" if level else " - NOT COMPARABLE: STATE spends more than the base, so the cap never cuts and is the base itself" if more else " - NOT COMPARABLE, over 2% apart"))
+            if bucket == LONG and more:
+                apart.add(name)
+            if bucket == LONG and not level and not more and not c.SMOKE:
                 raise SystemExit(f"\"{name}\" spends {spent[0]:.0f} tokens on long questions and STATE {spent[1]:.0f}: over 2% apart, no verdict")
         if bucket == LONG:
             lines.append(f"- accuracy change with the training seeds drawn anew as well: {text(with_seeds(list(seeds.values()), base, ids))}")
             for domain in c.DOMAINS:
                 mine = [q for q in ids if questions[q]["domain"] == domain]
                 if mine:
-                    lines.append(f"- {domain} ({len(mine)}, exploratory): {text(interval(points, column(arms['STATE'], mine, 'right'), column(base, mine, 'right')))}, "
-                                 f"saved {text(interval(saved, column(arms['STATE'], mine, 'tokens'), column(base, mine, 'tokens')), '%')}")
+                    domains[domain] = (interval(points, column(arms['STATE'], mine, 'right'), column(base, mine, 'right')),
+                                       interval(saved, column(arms['STATE'], mine, 'tokens'), column(base, mine, 'tokens')))
+                    lines.append(f"- {domain} ({len(mine)}): {text(domains[domain][0])}, saved {text(domains[domain][1], '%')}")
     ids = sorted(q for q, r in questions.items() if r["bucket"] == LONG)
     decide = [interval(statistic, column(arms["STATE"], ids, key), column(other, ids, key), level=DECIDE)
               for statistic, key, other in ((points, "right", base), (saved, "tokens", base), *((points, "right", cap) for cap in caps.values()))]
-    final, read = verdict_of(*decide), readings(*decide)
+    decide[2:] = [None if name in apart else v for name, v in zip(CAPS, decide[2:])]
+    final, read, lacks = verdict_of(*decide), readings(*decide), goes_on(verdict_of(*decide), domains)
+    result.update(goes_on=not lacks, lacks=lacks, registration=public)
     result.update(verdict=final, readings=read, decision=dict(zip(("accuracy_change", "saving", *CAPS), decide)))
     head = [f"# {'Second and final' if second else 'First'} look: {final}", "",
             f"On {len(ids)} questions with {LONG} tokens of base thinking that the base solved at least once in two tries, with {DECIDE}% intervals (two looks):", "",
             f"- accuracy {read['accuracy']}: {text(decide[0])} (safe = the lower end above -5; harmful = -5 or worse and the interval below 0)",
             f"- saving {read['saving']}: {text(decide[1], '%')} (enough = the lower end at least 10; too little = the upper end below 10)",
-            f"- against the fixed caps {read['cap']}: " + ", ".join(f"{text(v)} ({name})" for name, v in zip(CAPS, decide[2:]))
-            + " (better = the lower end above 0 for both; no better = the upper end below +2 for one)"]
+            f"- against the fixed caps {read['cap']}: " + ", ".join(f"{text(v) if v else 'spends less than STATE even uncut'} ({name})" for name, v in zip(CAPS, decide[2:]))
+            + " (better = at least +2 with the lower end above 0, for both; no better = the upper end below +2 for one)", "",
+            f"A method may be built on it: {'YES' if not lacks else 'NO, it lacks ' + '; '.join(lacks)}. (Registered apart from the verdict, which averages the domains.)"]
     if decide[0][2] < 0 and read["accuracy"] == "SAFE":
         head += ["", "The accuracy is LOWER than the base's: the interval lies below 0. \"Within 5 points\" is all that is claimed, not \"no loss\"."]
     empties = {name: v for kind in kinds for name, v in json.loads((c.ROOT / "lists" / f"{kind}.empty.json").read_text()).items()}
@@ -503,13 +569,16 @@ def verdict(second):
     if second:
         head += ["", "ConfSFT, the weaker stop weight, the brief prompt and the stop signal were measured at the first look only (first_look.md); the signal is repeated below unchanged."]
     if final == "UNDECIDED":
-        head += ["", "No third look: this stays undecided." if second else "Next: 120 more long questions (stage \"more\"), then one last look."]
+        head += ["", "No third look: this stays undecided." if second else "Next: 120 more long questions (stage \"more\"), then one last look. If screening finds fewer than "
+                 f"{c.PLAN['min_second']}, there is none and UNDECIDED is final."]
+    if public:
+        head += ["", f"The lists were registered in the pushed commit {public['commit'][:12]}" + ("." if public["seen on the server"] else "; the server could not be asked whether it has it.")]
     if absent:
         head += ["", f"The questions could NOT be checked against {', '.join(sorted(absent))}: these files were missing."]
     accepted = c.ROOT / "accepted.tsv"
     if accepted.exists():
         head += ["", "Results kept although the code or the settings changed after they were made:", *(f"- {line}" for line in accepted.read_text(encoding="utf-8").splitlines())]
-    more, result["selection"] = missed(questions, arms, base, base_a, base_b)
+    more, result["selection"] = missed(questions, arms, base, base_a, base_b, kinds)
     curves, result["curve"] = curve(questions, arms, base)
     lines = head + lines + curves + more + signal_lines(result)
     for name, file in CAPS.items():

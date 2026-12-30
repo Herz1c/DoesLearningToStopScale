@@ -206,7 +206,7 @@ def code_candidates(sources, rng, drop):
                     or r["output_file"] or len(r["description"]) > 6000 or drop(r["description"])):
                 continue
             solutions = [str(s) for s, lang in zip(r["solutions"]["solution"], r["solutions"]["language"]) if lang == 3]
-            solutions = sorted({s for s in solutions if len(s) < 4000}, key=len)
+            solutions = sorted({s for s in solutions if len(s) < 4000}, key=lambda s: (len(s), s))      # a set has no order of its own
             tests, size = [], 0
             for group in ("public_tests", "private_tests", "generated_tests"):
                 for i, o in zip(r[group]["input"], r[group]["output"]):
@@ -219,7 +219,8 @@ def code_candidates(sources, rng, drop):
     return found
 
 
-def code_rows(sources, count, rng, drop):
+def code_rows(sources, count, rng, drop, run=None):
+    """run: another judge with run_io's form (stopping/settle_lists.py brings its own)."""
     candidates = code_candidates(sources, rng, drop)
     rng.shuffle(candidates)
     candidates = list({c["description"].strip(): c for c in candidates}.values())      # the dataset repeats some problems
@@ -228,7 +229,7 @@ def code_rows(sources, count, rng, drop):
         band = [c for c in candidates if low <= c["rating"] <= high][:3 * per]
         # a problem is usable only when a known-right program passes its tests in this judge (answers that are
         # not unique, or programs too slow in Python, would otherwise make every right reply look wrong)
-        verdicts = run_io([(f"{i}:{j}", s, c["tests"]) for i, c in enumerate(band) for j, s in enumerate(c["solutions"])])
+        verdicts = (run or run_io)([(f"{i}:{j}", s, c["tests"]) for i, c in enumerate(band) for j, s in enumerate(c["solutions"])])
         usable = [c for i, c in enumerate(band) if any(verdicts.get(f"{i}:{j}", (False,))[0] for j in range(len(c["solutions"])))]
         print(f"  code {name}: {len(band)} candidates, {len(usable)} pass with a reference solution", flush=True)
         chosen += [{"prompt": user(CODE_PREFIX + c["description"].strip()), "answer": "", "task": "code_io",
