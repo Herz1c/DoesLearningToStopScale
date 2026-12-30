@@ -84,6 +84,7 @@ def bucket_of(thinking):
     return "<2k" if thinking < PLAN["short"] else "2-8k" if thinking < PLAN["long"] else "8-32k"
 
 
+CONTROL = 1000          # a fresh answer written at the chain's own end is stored as sample + CONTROL
 ENDS = 10
 
 

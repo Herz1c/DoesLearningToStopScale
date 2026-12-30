@@ -12,7 +12,8 @@ paragraph end before it: a fairer opponent, which does not lose for being interr
 The mean does not simply rise with the budget: when a reply is no longer cut, its forced answer is replaced by its own, which
 may be shorter. So the mean is worked out for every budget and the closest one is taken, the largest of equally close ones.
 How long forced answers get depends on the budget and is measured: first two replies per question, then all, again until the
-measured mean is within 1% of STATE's (at most six times; only the buckets that still miss). If the long bucket ends more than
+measured mean is within 1% of STATE's (at most twelve budgets; only the buckets that still miss), closing in between a
+budget that spends too much and one that spends too little as soon as there are two such. If the long bucket ends more than
 2% away, this stops with an error and there is no verdict: a cap with fewer tokens than STATE would be too easy to beat. The one
 exception: STATE spends more than the base itself. Then no reply is cut, and the report calls the cap not comparable.
 
@@ -30,6 +31,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluation import chat  # noqa: E402
 from stopping import settle_common as c  # noqa: E402
+
+TRIES = 12
 
 
 def cut_at(budget, ends=None):
@@ -63,6 +66,31 @@ def budget_for(rows, target, answer):
     miss = np.abs(curve - target)
     miss[0] = np.inf
     return int(np.flatnonzero(miss <= miss.min() + 1e-6)[-1])
+
+
+def next_budget(guess, seen, target):
+    """The budget to measure next, or None when nothing is left to try. seen: {budget: mean tokens measured}. The guess takes
+    the forced answers to be as long as at the last budget; where their length depends on the budget it can jump between two
+    values for ever. So as soon as one budget is too high and one too low, the next lies between two such neighbours."""
+    if not seen:
+        return guess
+    order = sorted(seen)
+    gaps = [(b - a, a, b) for a, b in zip(order, order[1:]) if (seen[a] > target) != (seen[b] > target) and b - a > 1]
+    if gaps:
+        _, a, b = min(gaps)
+        if a < guess < b and len(seen) < 6:
+            return guess
+        share = (target - seen[a]) / (seen[b] - seen[a]) if len(seen) < 6 else 0.5
+        return min(b - 1, max(a + 1, round(a + (b - a) * min(0.9, max(0.1, share)))))
+    if guess not in seen:
+        return guess
+    if all(v > target for v in seen.values()):
+        new = min(order[0] - 1, int(order[0] * target / seen[order[0]]))
+    elif all(v <= target for v in seen.values()):
+        new = max(order[-1] + 1, int(order[-1] * target / max(1, seen[order[-1]])))
+    else:
+        return None             # two neighbouring budgets with STATE between them
+    return new if new > 0 and new not in seen else None
 
 
 def average(pairs, default):
@@ -153,9 +181,12 @@ def main():
     answer = average([(group[k], r["tokens"] - r["thinking_tokens"]) for k, r in replies.items() if r["finished"]], 400)
     budget = {b: budget_for(rows[b], target[b], answer) for b in rows}
     answer.update(lengths(answered(budget, [k for k in replies if k[1] < 2])))
-    best, open_ = {}, set(rows)
-    for _ in range(6):
-        budget.update({b: budget_for(rows[b], target[b], answer) for b in open_})
+    best, open_, measured = {}, set(rows), {b: {} for b in rows}
+    for _ in range(TRIES):
+        budget.update({b: next_budget(budget_for(rows[b], target[b], answer), measured[b], target[b]) for b in open_})
+        open_ = {b for b in open_ if budget[b] is not None}
+        if not open_:
+            break
         made = answered(budget, [k for k in replies if group[k][0] in open_])
         answer.update(lengths(made))
         for b in sorted(open_):
@@ -163,7 +194,8 @@ def main():
             mean = sum(r["tokens"] for r in mine.values()) / len(mine)
             # STATE spends more than the base: no cap can, so the search ends; stopping/settle_report.py calls it not comparable
             uncut = all(not r["cut"] for r in mine.values())
-            miss = 0.0 if uncut and target[b] >= mean else abs(mean / target[b] - 1)
+            miss = 0.0 if uncut and target[b] >= mean else round(abs(mean / target[b] - 1), 9)
+            measured[b][budget[b]] = mean
             print(f"{b}: budget {budget[b]}, mean {mean:.0f} tokens, STATE {target[b]:.0f}", flush=True)
             if b not in best or miss < best[b][0]:
                 best[b] = (miss, budget[b], mean, mine)

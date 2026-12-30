@@ -20,7 +20,7 @@ import tempfile
 
 TIME_LIMIT = 6          # seconds per test, the benchmark's default
 OUTPUT_BYTES = 16 * 1024 ** 2       # more than any right answer; a program printing without end fails instead of filling the memory
-WHOLE = re.compile(r"[+-]?\d{1,4000}")
+WHOLE = re.compile(r"([+-]?\d{1,4000})(?:\.0*)?")      # 5, 5. and 5.00
 PRELUDE = ("import sys, os, re, math, heapq, bisect, itertools, functools, collections, string, random, operator\n"
            "from typing import *\nfrom collections import *\nfrom itertools import *\nfrom functools import *\n"
            "from heapq import *\nfrom bisect import *\nfrom math import *\nfrom builtins import *\nsys.setrecursionlimit(1000000)\n")
@@ -35,12 +35,14 @@ print("\\n__RESULT__" + _json.dumps(_result))
 
 
 def same_token(got, expected):
-    """Equal as text, or as numbers: whole numbers exactly, also when written 5.0, others within 1e-6. "nan" and "inf" are no
+    """Equal as text, or as numbers: whole numbers exactly, also when written 5.0 and however large (as text: a float has only
+    16 digits), others - and those written like 1e20 - within 1e-6. "nan" and "inf" are no
     numbers here (nan compares false with everything, so it used to pass as equal to anything; corrected 2026-12-30)."""
     if got == expected:
         return True
-    if WHOLE.fullmatch(got) and WHOLE.fullmatch(expected):
-        return int(got) == int(expected)
+    whole = WHOLE.fullmatch(got), WHOLE.fullmatch(expected)
+    if all(whole):
+        return int(whole[0][1]) == int(whole[1][1])
     try:
         a, b = float(got), float(expected)
     except ValueError:

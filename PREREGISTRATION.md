@@ -917,3 +917,53 @@ So the 5% is approximate. The simulation uses normal intervals, the study a boot
 test file, with training, and the smoke run have **not** been run.
 
 **Guesses that change:** the label gate stops the study 12%; HOLDS / COLLAPSES / SAFE, NO GAIN / UNDECIDED 26 / 27 / 8 / 39%; a method may be built on STATE 15%.
+
+### Amendment 4 (2026-12-30, before any run)
+
+A third outside audit, of commit 2b73c50. Again nothing had been run. Corrected and written with Claude (Opus 5.6). Where this differs from the text above, this holds.
+
+**Rules that change**
+
+- **Label gate.** It compared a fresh answer at the first stop with the chain's own answer. That difference also holds what has nothing to do with stopping: other sampling, a limit of 2,048 tokens, and training
+  chains chosen for being finished. Now every chain with an early stop gets a second fresh answer, made alike, at its own end, and the cost is the difference of the two. The limits stay: −5.0 pp or worse with
+  an interval below 0 stops the study. **This can let labels pass that would have failed before**; the difference to the chains' own answers is still reported. First stops behind the training length limit get no
+  fresh answer. A domain without any labelled chain is NOT ENOUGH DATA; before, it was skipped.
+- **Screening** has six rounds instead of four. Long multiple-choice places that stay empty go to mathematics and code, but that could happen after the last round, and the study then ended in an error
+  although there were candidates. Now multiple choice is finished in the fourth round, and the other two domains have two rounds after it.
+- **The fixed cap's budget.** The search could jump between two budgets, one too high and one too low, and never try the right one between them; that would have ended the study without a verdict. It now closes in between
+  two such budgets, up to twelve of them. Only token counts are looked at, never accuracy.
+- **STATE spends more than the base**, even by 1%, is NOT COMPARABLE. Before, up to 2% more was compared as usual. The tolerance is 2%, not 2.01%.
+- **A repeat of the replication** needs a line "Attempt 2: <the fault>, corrected in <commit>" with a commit that exists.
+- **Public registration.** The git server must once confirm that it has the commit with the lists. If it cannot be asked, the study does not start; Amendment 3 only wrote that down.
+
+**How the study runs**
+
+- The files that later stages decide by (gate, label check, registration, both looks) are now guarded like the replies, and checked again before every job. Trained weights are hashed whole, not only at both ends.
+- The 500 places for the choice of the forced form no longer depend on the order in which replies were finished, and are stored. The same holds for the label gate's intervals.
+- A grade also belongs to its reply's token counts and to whether it was finished.
+- "Exactly this code" in Amendment 3 was too strong. The tests have to pass with the code, libraries, type of card and driver that are used. The smoke run does too, except that a later change of the report or of the tests
+  needs the tests again and no new smoke run. The computer's name is recorded, not compared.
+- The report gave too low a share of stop labels that rest on a cut-off answer: a label asks for the same answer at every later boundary, so a cut-off one there counts as well. The labels themselves were right.
+- Whole numbers are compared as text whatever their size, also when written with zeros behind a point. A program that the machine lost once and that then ran out of time is tried once more.
+
+**How often each verdict would come out**, corrected: the gap to the caps was set before chances were cut to 0-1, which moved it. This replaces the table of Amendment 3.
+
+| True change | Spread | HOLDS WITHIN 5 | SAFE, NO GAIN | COLLAPSES | UNDECIDED |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 5 / 20 pp | 98 / 89% | 0 / 0% | 0 / 1% | 2 / 10% |
+| −1 | 5 / 20 pp | 93 / 73% | 0 / 0% | 1 / 3% | 7 / 23% |
+| −3 | 5 / 20 pp | 52 / 31% | 0 / 0% | 14 / 21% | 33 / 48% |
+| −5 | 5 / 20 pp | 9 / 5% | 0 / 0% | 57 / 60% | 34 / 35% |
+| −8 | 5 / 20 pp | 0 / 0% | 0 / 0% | 98 / 97% | 2 / 3% |
+| −1, saving 14 / 6% | 5 pp | 89 / 0% | 0 / 88% | 1 / 1% | 10 / 11% |
+| −1, caps 4 / 0 points behind | 5 pp | 68 / 0% | 0 / 49% | 1 / 1% | 31 / 50% |
+
+These are orientation, not a calibration of the rule. A true loss of 5 points is still called HOLDS more often than the intended 5% when questions differ little.
+
+**What HOLDS does not mean.** It can come with a loss that is itself certain, say −3.5 pp [−4.9, −2.1]. The report says so then. HOLDS is no criterion for releasing a model.
+
+**Cost:** still about 49 and 19 H200-hours of work. On a machine with fewer than 12 cores the cards wait for the judge, which adds about 6 to 7 reserved hours to the main stage on two cards.
+
+**Tests:** light ones only, on a laptop, now with each case above that can be checked there. The training tests and the smoke run have **not** been run, and the study does not start without them.
+
+**Guess that changes:** the label gate stops the study 8%.

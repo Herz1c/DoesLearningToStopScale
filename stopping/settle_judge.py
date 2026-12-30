@@ -124,10 +124,13 @@ def judge(items, first_failure, workers=None, quiet=None):
             del found[item[0]]
         found.update(run_shares(split(slow, quiet), first_failure))
         lost += [i for i in slow if silent(i[0])]       # the first run's time limit is no verdict, nor is the second's silence
-    breaks = set()
+    breaks, timed = set(), {i[0] for i in slow}
     for item in lost:                       # one sandbox each, one at a time
         found.pop(item[0], None)
         found.update(run_shares([[item]], first_failure))
+        if not silent(item[0]) and "T" in found[item[0]] and item[0] not in timed:      # its first time limit: once more, like all others
+            del found[item[0]]
+            found.update(run_shares([[item]], first_failure))
         if silent(item[0]):
             breaks.add(item[0])
     if breaks:

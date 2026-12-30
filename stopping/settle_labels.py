@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluation import chat  # noqa: E402
 from stopping import settle_common as c  # noqa: E402
 
-FORM = c.ROOT / "form.json"
+FORM, PLACES = c.ROOT / "form.json", c.ROOT / "form.places.jsonl"
 JUDGE_BATCH = 600
 
 
@@ -41,7 +41,9 @@ def form():
 # ---- before training -----------------------------------------------------------------------------------------
 
 def probe_replies():
-    return [r for name in ("calibration", "replies") for r in c.read_rows(c.ROOT / "probe" / f"{name}.jsonl")]
+    """By question and sample, not as they happened to be finished: a restart or another number of cards changes nothing."""
+    rows = [r for name in ("calibration", "replies") for r in c.read_rows(c.ROOT / "probe" / f"{name}.jsonl")]
+    return [r for _, r in sorted(c.keyed(rows, "probe").items())]
 
 
 def where():
@@ -83,7 +85,7 @@ def choose_form(agree):
 
 def pick_ends(ends, wanted):
     """{chain: its paragraph ends} -> [(chain, end)]: three of every chain by chance, up to six where that is not enough."""
-    mixed = {k: random.Random(f"form:{k}").sample(v, len(v)) for k, v in ends.items()}
+    mixed = {k: random.Random(f"form:{k}").sample(v, len(v)) for k, v in sorted(ends.items())}
     for most in (3, 4, 5, 6):
         found = [(k, cut) for k, v in mixed.items() for cut in v[:most]]
         if len(found) >= wanted:
@@ -94,8 +96,8 @@ def pick_ends(ends, wanted):
 def run_form():
     tokenizer = c.tokenizer_of()
     questions = {r["id"]: r for r in c.read_rows(c.ROOT / "probe" / "questions.jsonl")}
-    own, ends, replies = {}, {}, probe_replies()
-    for k, r in enumerate(replies):
+    own, ends, replies = {}, {}, {f"{r['id']}:{r['sample']}": r for r in probe_replies()}
+    for k, r in replies.items():
         q = questions[r["id"]]
         if not (r["closed"] and r["finished"]) or q["task"] == "code_io":
             continue
@@ -107,6 +109,7 @@ def run_form():
     if len(chosen) < c.PLAN["form_places"] and not c.SMOKE:
         raise SystemExit(f"only {len(chosen)} paragraph ends for the choice of the form, {c.PLAN['form_places']} are registered")
     chosen = random.Random("form").sample(chosen, min(c.PLAN["form_places"], len(chosen)))
+    c.write_rows(PLACES, [{"id": q["id"], "sample": replies[k]["sample"], "cut": len(ids)} for k, q, ids in chosen])
     prompts = {q["id"]: chat.prompt_ids(tokenizer, q["prompt"]) for _, q, _ in chosen}
     jobs = [((n, name), prompts[q["id"]] + c.closing(tokenizer, ids, name, c.HEADER[q["task"]]), c.read_settings(q["task"]))
             for n, (_, q, ids) in enumerate(chosen) for name in ("as_is", "newline")]
@@ -202,7 +205,7 @@ def judge(questions, reads, out):
 
 def label(a):
     questions = {r["id"]: r for r in c.read_rows(a.data)}
-    reads = c.read_rows(a.out / "reads.jsonl")
+    reads = [r for _, r in sorted(c.keyed(c.read_rows(a.out / "reads.jsonl"), "reads").items())]
     code = [r for r in reads if questions[r["id"]]["task"] == "code_io"]
     marks = judge(questions, code, a.out) if code else {}
     rows, count, tokenizer = [], collections.defaultdict(collections.Counter), c.tokenizer_of()
@@ -229,22 +232,26 @@ def label(a):
 
 
 def fresh(a):
+    """Whole answers from two places of every chain with an early stop: from the first stop, and from the chain's own end,
+    with the same sampling and the same room. Only the difference of these two is what stopping costs: the chain's own
+    answer was sampled otherwise, had more room, and training chains were chosen for being finished."""
     tokenizer, name = c.tokenizer_of(), form()
     questions = {r["id"]: r for r in c.read_rows(a.data)}
     replies = c.keyed(c.read_rows(a.replies))
     out = a.out / "fresh.jsonl"
-    c.claim(out, form=name, labels=c.digest(a.out / "labels.jsonl"), sampling=c.SAMPLING["test"], tokens=c.PLAN["answer_tokens"])
+    c.claim(out, form=name, labels=c.digest(a.out / "labels.jsonl"), sampling=c.SAMPLING["test"], tokens=c.PLAN["answer_tokens"], trained=a.trained)
     have = c.keyed(c.read_rows(out), out)
     close_id = chat.think_ids(tokenizer)[1]
     jobs, starts = [], {}
     for r in c.read_rows(a.out / "labels.jsonl"):
-        key = (r["id"], r["sample"])
-        cut = next((cut for cut, y in zip(r["cuts"], r["y"]) if y), None)
-        if cut is None or key in have:
+        first = next((cut for cut, y in zip(r["cuts"], r["y"]) if y), None)
+        if first is None or (a.trained and first >= r["room"]):
             continue
-        starts[key] = c.closing(tokenizer, replies[key]["token_ids"][:cut], name, c.FULL)
-        jobs.append((key, chat.prompt_ids(tokenizer, questions[r["id"]]["prompt"]) + starts[key],
-                     dict(c.SAMPLING["test"], max_tokens=c.PLAN["answer_tokens"], seed=c.seed_of("fresh", *key))))
+        for key, cut in (((r["id"], r["sample"]), first), ((r["id"], r["sample"] + c.CONTROL), r["end"])):
+            if key not in have:
+                starts[key] = c.closing(tokenizer, replies[r["id"], r["sample"]]["token_ids"][:cut], name, c.FULL)
+                jobs.append((key, chat.prompt_ids(tokenizer, questions[r["id"]]["prompt"]) + starts[key],
+                             dict(c.SAMPLING["test"], max_tokens=c.PLAN["answer_tokens"], seed=c.seed_of("fresh", *key))))
     if not jobs:
         c.appender(out).close()
         return False
@@ -267,6 +274,7 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--samples", type=int, default=10 ** 6, help="read: only samples below this number")
     parser.add_argument("--bucket", help="read: only the questions of this length bucket")
+    parser.add_argument("--trained", action="store_true", help="fresh: only first stops that training keeps, not those behind its length limit")
     a = parser.parse_args()
     if a.what == "where":
         where()

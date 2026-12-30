@@ -337,9 +337,11 @@ def fill(kind, candidates, table):
     return accepted, want, count, fits
 
 
-def next_round(kind, candidates, table, last=False):
+def next_round(kind, candidates, table, last=()):
     """Rows to screen now. First two fifths of the candidates (training: 1.3 times the places), then what the yield
-    so far predicts, with 15% on top. In the last round everything that is left in a domain with an empty place."""
+    so far predicts, with 15% on top. For a domain in `last` everything that is left, if it has an empty place.
+    Multiple choice is finished two rounds before the others (chains/settle.py): its empty places go to mathematics and
+    code, and those need rounds of their own afterwards."""
     if kind == "rep":
         return next_round_rep(candidates, table, last)
     accepted, want, count, _ = fill(kind, candidates, table)
@@ -355,7 +357,7 @@ def next_round(kind, candidates, table, last=False):
                 missing = wanted[domain] - got[(place, domain)]
                 if missing > 0 and place != "unsolved":         # those are taken where they turn up, never looked for
                     share = max(got[(place, domain)], 0.5) / count[domain]
-                    number = len(mine) if last else max(number, math.ceil(1.15 * missing / share))
+                    number = len(mine) if domain in last else max(number, math.ceil(1.15 * missing / share))
         todo = [r for r in mine if len(table.get(r["id"], ())) < rollouts]
         rows += [dict(r, want=[0, rollouts]) for r in todo[:number]]
     return rows
@@ -367,7 +369,7 @@ def middle(replies):
     return len(replies) == rule["rollouts"] and rule["low"] <= sum(r["correct"] for r in replies) / len(replies) <= rule["high"]
 
 
-def next_round_rep(candidates, table, last=False):
+def next_round_rep(candidates, table, last=()):
     """Six replies first; only questions neither always right nor always wrong get the other fourteen. The last round begins
     no new question: it could not be finished."""
     rule = c.PLAN["rep"]
@@ -445,10 +447,10 @@ def main():
     parser.add_argument("what", choices=("avoid", "pools", "probe", "round", "final", "disjoint", "join"))
     parser.add_argument("kind", nargs="?", choices=("rep", "train", "test", "test2"))
     parser.add_argument("number", nargs="?", type=int)
-    parser.add_argument("--last", action="store_true", help="round: no round comes after this one")
+    parser.add_argument("--last", nargs="*", choices=c.DOMAINS, help="round: no round comes after this one for these domains (none named: for all)")
     a = parser.parse_args()
     if a.what == "round":
-        run_round(a.kind, a.number, a.last)
+        run_round(a.kind, a.number, () if a.last is None else a.last or c.DOMAINS)
     elif a.what == "final":
         final(a.kind)
     elif a.what == "disjoint":

@@ -162,8 +162,9 @@ def cleared(kind):
 
 
 def registered():
-    """Both lists' SHA-256 are in PREREGISTRATION.md as it was pushed, not only in the file here. Which public commit that was
-    is kept in <root>/registered.json; the server is asked, and when it cannot be reached, that is written there."""
+    """Both lists' SHA-256 are in PREREGISTRATION.md as it was pushed, not only in the file here. The server must once have said
+    that it has this commit; that is kept in <root>/registered.json. On a machine without a network this can be done from
+    another one that sees the same folders: python stopping/settle_report.py registered"""
     import subprocess
     git = lambda *words, **more: subprocess.run(["git", *words], capture_output=True, **more)  # noqa: E731
     shown = git("show", "@{upstream}:PREREGISTRATION.md")
@@ -176,17 +177,20 @@ def registered():
     unsaid = [p for p in cleared("test") if f"MISSING_OK {p}" not in said]
     if unsaid:
         raise SystemExit(f"the pushed PREREGISTRATION.md has no line \"MISSING_OK <file>\" for {', '.join(unsaid)}")
-    note = c.ROOT / "registered.json"
-    if not note.exists():
+    note, lists = c.ROOT / "registered.json", {k: c.digest(c.ROOT / "lists" / f"{k}.jsonl") for k in ("train", "test")}
+    known = json.loads(note.read_text()) if note.exists() else {}
+    if known.get("lists") != lists or not known.get("seen on the server"):
         here = git("rev-parse", "@{upstream}").stdout.decode().strip()
         remote, _, branch = git("rev-parse", "--abbrev-ref", "@{upstream}").stdout.decode().strip().partition("/")
         try:
             there = git("ls-remote", remote, f"refs/heads/{branch}", timeout=30, env=dict(os.environ, GIT_TERMINAL_PROMPT="0")).stdout.decode().split()[:1]
         except subprocess.TimeoutExpired:
             there = []
-        if there and there[0] != here:
+        if not there:
+            raise SystemExit("the git server could not be asked whether the lists are public. On a machine with a network that sees these folders: python stopping/settle_report.py registered")
+        if there[0] != here:
             raise SystemExit(f"the server has another commit of {branch} ({there[0][:9]}) than the one known here ({here[:9]}): git pull, then start again")
-        c.write_rows(note, [{"commit": here, "seen on the server": bool(there), "lists": {k: c.digest(c.ROOT / "lists" / f"{k}.jsonl") for k in ("train", "test")}}])
+        c.write_rows(note, [{"commit": here, "seen on the server": True, "lists": lists}])
     return json.loads(note.read_text())
 
 
@@ -195,7 +199,7 @@ def ready(gate_only=False):
     if not c.SMOKE and not json.loads((c.ROOT / f"gate{c.TRY}.json").read_text())["passed"]:
         raise c.Ends("the replication did not pass: as registered, the study is not run. A repeat uses the same questions and seed, so without a fault found and "
                      "corrected it ends the same way; at most two "
-                     f"(ATTEMPT={c.ATTEMPT + 1} python chains/settle.py check ...), each after a line \"Attempt {c.ATTEMPT + 1}: <the fault>\" in PREREGISTRATION.md.")
+                     f"(ATTEMPT={c.ATTEMPT + 1} python chains/settle.py check ...), each after a line \"Attempt {c.ATTEMPT + 1}: <the fault>, corrected in <commit>\" in PREREGISTRATION.md.")
     if gate_only:
         return print("smoke run: no gate" if c.SMOKE else "gate passed")
     absent = cleared("test")
@@ -211,46 +215,51 @@ def ready(gate_only=False):
 
 def labels(train_only=False):
     """What the first "stop" costs. Only chains that have one before their own end can say anything about it; the others are
-    counted, not averaged in as if nothing had changed. On the training chains it is a gate: a domain whose labels lose
+    counted, not averaged in as if nothing had changed. The cost is a fresh answer at the first stop against a fresh answer at the
+    chain's own end, made alike (settle_labels.py fresh); the chain's own answer is shown beside it. On the training chains it is a gate: a domain whose labels lose
     5 points or more, with an interval below 0, stops the study before anything is trained; so does one with too few early
     stops to tell. There only boundaries that training keeps are looked at."""
     bad, few, notes = [], [], []
-    lines = ["| Chains | Domain | Their thinking | Chains | With an early stop | Boundaries that say stop | First stop at | Own answer right | Fresh answer there right | Difference |",
-             "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    lines = ["| Chains | Domain | Their thinking | Chains | With an early stop | Boundaries that say stop | First stop at | Own answer right | Fresh answer at its end right | Fresh answer at the first stop right | Difference of the last two |",
+             "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for kind, own in (("train", c.ROOT / "train" / "replies.jsonl"), ("test", c.ROOT / "test" / "base_a.jsonl"))[:1 if train_only else 2]:
         folder = c.ROOT / kind
         grades, fresh = c.keyed(c.read_rows(grades_path(own))), c.keyed(c.read_rows(folder / "fresh.grades.jsonl"))
         groups, lost = collections.defaultdict(list), []
         for r in c.read_rows(folder / "labels.jsonl"):
-            if kind == "train":
-                r = dict(r, y=[y for cut, y in zip(r["cuts"], r["y"]) if cut < r["room"]], cuts=[cut for cut in r["cuts"] if cut < r["room"]],
-                         open=[o for cut, o in zip(r["cuts"], r["open"]) if cut < r["room"]])
+            # a label asks for the same answer at every later boundary and at the end, so it rests on all of these answers
+            loose = [int(any(r["open"][k:]) or bool(r["open_end"])) for k in range(len(r["cuts"]))]
+            inside = [k for k, cut in enumerate(r["cuts"]) if kind != "train" or cut < r["room"]]
+            r = dict(r, loose=[loose[k] for k in inside], y=[r["y"][k] for k in inside], cuts=[r["cuts"][k] for k in inside])
             key, first = (r["id"], r["sample"]), next((cut for cut, y in zip(r["cuts"], r["y"]) if y), None)
-            if key not in grades or (first is not None and key not in fresh):
+            control = (r["id"], r["sample"] + c.CONTROL)
+            if key not in grades or (first is not None and not (key in fresh and control in fresh)):
                 lost.append(key)
                 continue
-            groups[(r["domain"], c.bucket_of(r["end"]))].append((r, first, grades[key]["correct"], first is not None and fresh[key]["correct"]))
+            groups[(r["domain"], c.bucket_of(r["end"]))].append((r, first, grades[key]["correct"], first is not None and fresh[control]["correct"],
+                                                                 first is not None and fresh[key]["correct"]))
         if lost:
             raise SystemExit(f"{kind}: {len(lost)} labelled chains have no grade or no fresh answer (e.g. {lost[0]})")
-        for domain in sorted({d for d, _ in groups}):
+        for domain in sorted({d for d, _ in groups} | (set(c.DOMAINS) if kind == "train" else set())):        # a domain without any chain is not a passed one
             every = [x for (d, _), rows in groups.items() if d == domain for x in rows]
-            stops, by_question, whole = sum(sum(r["y"]) for r, *_ in every), collections.defaultdict(list), collections.defaultdict(list)
-            for r, first, mine, there in every:
+            stops, by_question, whole, against_own = sum(sum(r["y"]) for r, *_ in every), *(collections.defaultdict(list) for _ in range(3))
+            for r, first, mine, again, there in every:
                 if first is not None:
-                    by_question[r["id"]].append(100 * (there - mine))
-                    if not r["open_end"] and not r["open"][r["cuts"].index(first)]:
-                        whole[r["id"]].append(by_question[r["id"]][-1])
-            loose = sum(sum(y and (o or r["open_end"]) for y, o in zip(r["y"], r["open"])) for r, *_ in every)
+                    by_question[r["id"]].append(100 * (there - again))
+                    against_own[r["id"]].append(100 * (there - mine))
+                    if not r["loose"][r["cuts"].index(first)]:
+                        whole[r["id"]].append(100 * (there - again))
+            loose = sum(sum(y and o for y, o in zip(r["y"], r["loose"])) for r, *_ in every)
             share = lambda count, of: 100 * count / max(1, of)  # noqa: E731
             notes.append(f"- {kind}, {domain}: {share(sum(sum(r['y']) for r, *_ in every if not r['right_end']), stops):.1f}% of the stop labels are in chains whose last "
                          f"answer is wrong; last answer cut off in {share(sum(r['open_end'] for r, *_ in every), len(every)):.1f}% of the chains, a program passing no test in "
-                         f"{share(sum(r['zero_end'] for r, *_ in every), len(every)):.1f}%; {share(loose, stops):.1f}% of the stop labels rest on an answer that was cut off")
+                         f"{share(sum(r['zero_end'] for r, *_ in every), len(every)):.1f}%; {share(loose, stops):.1f}% of the stop labels rest on an answer that was cut off (there, at a later boundary or at the end)")
             if kind == "train" and len(by_question) < c.PLAN["label_questions"]:
                 few.append(domain)
             if by_question:
-                mean = lambda table: interval(lambda v: np.mean(v, -1), [sum(v) / len(v) for v in table.values()])  # noqa: E731
+                mean = lambda table: interval(lambda v: np.mean(v, -1), [sum(v) / len(v) for _, v in sorted(table.items())])  # noqa: E731
                 cost = mean(by_question)
-                notes[-1] += f"; the first stop costs {text(cost)} over {len(by_question)} questions" + (
+                notes[-1] += f"; the first stop costs {text(cost)} over {len(by_question)} questions ({text(mean(against_own))} against the chains' own answers)" + (
                     f", {text(mean(whole))} over the {len(whole)} where no answer was cut off" if whole else "")
                 if kind == "train" and exact(cost[0]) <= -5.0 and cost[2] < 0:
                     bad.append(domain)
@@ -259,12 +268,12 @@ def labels(train_only=False):
             places = sum(len(r["y"]) for r, *_ in rows) or 1
             line = f"| {kind} | {domain} | {bucket} | {len(rows)} | {100 * len(early) / len(rows):.0f}% | {100 * sum(sum(r['y']) for r, *_ in rows) / places:.0f}% | "
             if early:
-                mine, there = (100 * sum(x[k] for x in early) / len(early) for k in (2, 3))
-                line += f"{100 * sum(x[1] for x in early) / sum(x[0]['end'] for x in early):.0f}% of the thinking | {mine:.1f}% | {there:.1f}% | {there - mine:+.1f} pp |"
+                mine, again, there = (100 * sum(x[k] for x in early) / len(early) for k in (2, 3, 4))
+                line += f"{100 * sum(x[1] for x in early) / sum(x[0]['end'] for x in early):.0f}% of the thinking | {mine:.1f}% | {again:.1f}% | {there:.1f}% | {there - again:+.1f} pp |"
             else:
-                line += "- | - | - | - |"
+                line += "- | - | - | - | - |"
             lines.append(line)
-    lines += ["", "The last four columns are over the chains with an early stop only.", "", *notes]
+    lines += ["", "The last five columns are over the chains with an early stop only.", "", *notes]
     if train_only:
         (c.ROOT / "labels.check.json").write_text(json.dumps({"passed": not bad and not few, "too costly": bad, "not enough data": few}))
         lines += ["", f"LABELS {'PASS' if not bad and not few else 'DO NOT PASS'}" + (f"; too costly: {', '.join(bad)}" if bad else "")
@@ -531,10 +540,10 @@ def verdict(second):
             against = interval(points, column(arms["STATE"], ids, "right"), column(cap, ids, "right"))
             result[bucket][f"STATE against {name}"] = against
             spent = [float(np.mean(column(t, ids, "tokens"))) for t in (cap, arms["STATE"], base)]
-            level = abs(spent[0] / spent[1] - 1) <= 0.0201
-            more = not level and spent[1] > spent[0] and abs(spent[0] / spent[2] - 1) < 1e-9
+            level = exact(abs(spent[0] / spent[1] - 1)) <= 0.02
+            more = exact(spent[1]) > exact(spent[2])            # asked first: 1% more than the base is more, too
             lines.append(f"- STATE against \"{name}\": {text(against)}, {spent[1]:.0f} and {spent[0]:.0f} tokens" + (
-                "" if level else " - NOT COMPARABLE: STATE spends more than the base, so the cap never cuts and is the base itself" if more else " - NOT COMPARABLE, over 2% apart"))
+                " - NOT COMPARABLE: STATE spends more than the base, so the cap never cuts and is the base itself" if more else "" if level else " - NOT COMPARABLE, over 2% apart"))
             if bucket == LONG and more:
                 apart.add(name)
             if bucket == LONG and not level and not more and not c.SMOKE:
@@ -572,7 +581,7 @@ def verdict(second):
         head += ["", "No third look: this stays undecided." if second else "Next: 120 more long questions (stage \"more\"), then one last look. If screening finds fewer than "
                  f"{c.PLAN['min_second']}, there is none and UNDECIDED is final."]
     if public:
-        head += ["", f"The lists were registered in the pushed commit {public['commit'][:12]}" + ("." if public["seen on the server"] else "; the server could not be asked whether it has it.")]
+        head += ["", f"The lists were registered in the pushed commit {public['commit'][:12]}; the git server has it."]
     if absent:
         head += ["", f"The questions could NOT be checked against {', '.join(sorted(absent))}: these files were missing."]
     accepted = c.ROOT / "accepted.tsv"
@@ -592,7 +601,7 @@ def verdict(second):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=("gate", "labels", "ready", "verdict"))
+    parser.add_argument("what", choices=("gate", "labels", "ready", "registered", "verdict"))
     parser.add_argument("--second", action="store_true")
     parser.add_argument("--train", action="store_true", help="labels: the training chains only, before training")
     parser.add_argument("--gate-only", action="store_true", help="ready: before the lists exist")
@@ -601,6 +610,8 @@ def main():
         verdict(a.second)
     elif a.what == "ready":
         ready(a.gate_only)
+    elif a.what == "registered":
+        print(registered())
     elif a.what == "labels":
         labels(a.train)
     else:

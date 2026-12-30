@@ -27,6 +27,11 @@ def grades_path(replies):
     return Path(str(replies)[:-len(".jsonl")] + ".grades.jsonl")
 
 
+def identity(reply):
+    """Everything of a reply that its grade or the report counts."""
+    return c.fingerprint([reply[k] for k in ("token_ids", "tokens", "thinking_tokens", "closed", "finished")])
+
+
 def grade_batch(pairs):
     """[(question, whole reply)] -> [(strict, knows, status)]."""
     from stopping.grading import grade
@@ -59,7 +64,7 @@ def main():
     out = grades_path(arguments.replies)
     c.claim(out, questions=c.digest(arguments.data))        # answers and tests, not only their ids
     have, replies = c.keyed(c.read_rows(out), out), c.keyed(c.read_rows(arguments.replies), arguments.replies)
-    other = [key for key, g in have.items() if key not in replies or g["reply"] != c.fingerprint(replies[key]["token_ids"])]
+    other = [key for key, g in have.items() if key not in replies or g["reply"] != identity(replies[key])]
     if other:
         raise SystemExit(f"{out}: {len(other)} grades belong to other replies than the ones in {arguments.replies} now (e.g. {other[0]}). Delete the grades if the replies are right")
     todo = [r for key, r in replies.items() if key not in have and r["id"] in questions]
@@ -81,7 +86,7 @@ def main():
                 stream.write(json.dumps({
                     **{k: r[k] for k in ("id", "sample", "tokens", "thinking_tokens", "closed", "finished")},
                     "correct": strict and r["finished"] and closes == 1, "knows": knows, "status": status, "closes": closes,
-                    "reply": c.fingerprint(r["token_ids"])}) + "\n")
+                    "reply": identity(r)}) + "\n")
             stream.flush()
             print(f"{start + len(batch)}/{len(todo)}", flush=True)
     print("status:", dict(seen))
