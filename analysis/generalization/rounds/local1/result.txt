@@ -1,0 +1,37 @@
+== locating the mistakes (first set alone, then both sets)
+53 replies located, 14 left out (never good, base right once in two); segment 1742 tokens in the median, 0.13 of the thinking
+eighth of the thinking in which the mistake lies: [7, 5, 5, 8, 6, 8, 6, 8]
+task type: {'math': 15, 'code': 38}
+STOP: fewer than 60 located replies
+112 replies located, 30 left out (never good, base right once in two); segment 1678 tokens in the median, 0.13 of the thinking
+eighth of the thinking in which the mistake lies: [13, 14, 13, 15, 12, 14, 13, 18]
+task type: {'math': 38, 'code': 74}
+KL(base || student) per token: 0.0179 in the segment, 0.0174 at the same depth in other wrong replies, ratio 1.03 [0.83, 1.24]
+by eighth: 0.0311 0.0171 0.0163 0.0158 0.0149 0.0147 0.0142 0.0174
+
+== quick check, 160 selection questions, one draw
+  local3                           n=160  68.8% right |  -5.9 [-10.9,  -1.2] points |  32.1 [ 26.0,  38.7] % tokens saved
+  local3: 0.0% never close their thinking -> passes
+  whole3                           n=160  70.0% right |  -4.7 [-10.3,  +0.6] points |  30.4 [ 25.3,  35.7] % tokens saved
+  whole3: 0.0% never close their thinking -> passes
+
+== final test, 390 long questions, three draws per model
+against the base
+  gate2_close (as published)       n=390  56.1% right |  -3.8 [ -6.4,  -1.3] points |  25.8 [ 23.7,  27.8] % tokens saved
+  local3                           n=390  57.4% right |  -2.6 [ -5.0,  -0.1] points |  28.2 [ 26.2,  30.3] % tokens saved
+  RULE 1, local3: LOSES
+  local3, math                     n=183  74.3% right |  -5.3 [ -8.9,  -1.8] points |  42.9 [ 39.9,  45.8] % tokens saved
+  local3, code                     n=207  42.4% right |  -0.2 [ -3.7,  +3.4] points |  19.1 [ 17.1,  21.1] % tokens saved
+  local3: 1 of 1170 replies never close their thinking
+  whole3                           n=390  56.8% right |  -3.1 [ -5.7,  -0.5] points |  24.1 [ 22.1,  26.1] % tokens saved
+  RULE 1, whole3: LOSES
+  whole3, math                     n=183  74.1% right |  -5.5 [ -9.5,  -1.6] points |  37.8 [ 34.7,  40.6] % tokens saved
+  whole3, code                     n=207  41.5% right |  -1.0 [ -4.3,  +2.4] points |  15.5 [ 13.6,  17.3] % tokens saved
+  whole3: 0 of 1170 replies never close their thinking
+against gate2_close
+  local3                           n=390  57.4% right |  +1.3 [ -1.2,  +3.8] points |   3.3 [  1.1,   5.5] % tokens saved
+  whole3                           n=390  56.8% right |  +0.8 [ -1.6,  +3.2] points |  -2.3 [ -4.6,  -0.1] % tokens saved
+  RULE 3: neither is better than gate2_close; this line ends
+local3 against whole3
+  local3                           n=390  57.4% right |  +0.5 [ -1.9,  +2.8] points |   5.5 [  3.5,   7.5] % tokens saved
+  RULE 2: aiming the correction is not shown to help

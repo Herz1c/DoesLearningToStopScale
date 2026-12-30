@@ -1,0 +1,54 @@
+right replies, long questions: 519 there, 150 used, {'math': 80, 'code': 70}
+right replies, r8: 448 there, 150 used, {'choice': 37, 'code': 24, 'constraint': 12, 'tool': 19, 'math': 58}
+wrong replies: 112, used 0.9 times each
+step 1/50 loss 0.0117 norm 0.037 | kl to target: right 0.0197, wrong, where corrected 0.0090 | 2 min, ~92 left, 832 tokens/s
+step 2/50 loss 0.0128 norm 0.042 | kl to target: right 0.0152, wrong, where corrected 0.0171 | 3 min, ~80 left, 856 tokens/s
+step 3/50 loss 0.0147 norm 0.037 | kl to target: right 0.0134, wrong, where corrected 0.0161 | 5 min, ~80 left, 851 tokens/s
+step 4/50 loss 0.0136 norm 0.087 | kl to target: right 0.0168, wrong, where corrected 0.0076 | 6 min, ~69 left, 888 tokens/s
+step 5/50 loss 0.0182 norm 0.061 | kl to target: right 0.0114, wrong, where corrected 0.0403 | 6 min, ~58 left, 930 tokens/s
+step 6/50 loss 0.0092 norm 0.031 | kl to target: right 0.0094, wrong, where corrected 0.0050 | 8 min, ~60 left, 923 tokens/s
+step 7/50 loss 0.0167 norm 0.066 | kl to target: right 0.0174, wrong, where corrected 0.0066 | 9 min, ~57 left, 931 tokens/s
+step 8/50 loss 0.0121 norm 0.043 | kl to target: right 0.0133, wrong, where corrected 0.0144 | 11 min, ~56 left, 912 tokens/s
+step 9/50 loss 0.0154 norm 0.054 | kl to target: right 0.0151, wrong, where corrected 0.0334 | 12 min, ~52 left, 920 tokens/s
+step 10/50 loss 0.0158 norm 0.039 | kl to target: right 0.0177, wrong, where corrected 0.0246 | 12 min, ~50 left, 938 tokens/s
+step 11/50 loss 0.0201 norm 0.051 | kl to target: right 0.0212, wrong, where corrected 0.0188 | 14 min, ~49 left, 940 tokens/s
+step 12/50 loss 0.0149 norm 0.042 | kl to target: right 0.0127, wrong, where corrected 0.0235 | 15 min, ~47 left, 939 tokens/s
+step 13/50 loss 0.0112 norm 0.031 | kl to target: right 0.0091, wrong, where corrected 0.0167 | 17 min, ~49 left, 921 tokens/s
+step 14/50 loss 0.0139 norm 0.047 | kl to target: right 0.0141, wrong, where corrected 0.0218 | 18 min, ~46 left, 928 tokens/s
+step 15/50 loss 0.0118 norm 0.053 | kl to target: right 0.0146, wrong, where corrected 0.0080 | 19 min, ~44 left, 932 tokens/s
+step 16/50 loss 0.0106 norm 0.050 | kl to target: right 0.0136, wrong, where corrected 0.0055 | 20 min, ~43 left, 926 tokens/s
+step 17/50 loss 0.0151 norm 0.050 | kl to target: right 0.0206, wrong, where corrected 0.0071 | 21 min, ~41 left, 936 tokens/s
+step 18/50 loss 0.0123 norm 0.044 | kl to target: right 0.0135, wrong, where corrected 0.0217 | 23 min, ~40 left, 928 tokens/s
+step 19/50 loss 0.0143 norm 0.044 | kl to target: right 0.0080, wrong, where corrected 0.0254 | 24 min, ~39 left, 928 tokens/s
+step 20/50 loss 0.0152 norm 0.042 | kl to target: right 0.0181, wrong, where corrected 0.0211 | 25 min, ~38 left, 932 tokens/s
+step 21/50 loss 0.0070 norm 0.021 | kl to target: right 0.0073, wrong, where corrected 0.0050 | 27 min, ~38 left, 919 tokens/s
+step 22/50 loss 0.0087 norm 0.030 | kl to target: right 0.0126, wrong, where corrected 0.0044 | 29 min, ~37 left, 908 tokens/s
+step 23/50 loss 0.0071 norm 0.027 | kl to target: right 0.0080, wrong, where corrected 0.0053 | 31 min, ~36 left, 906 tokens/s
+step 24/50 loss 0.0236 norm 0.105 | kl to target: right 0.0263, wrong, where corrected 0.0254 | 31 min, ~34 left, 910 tokens/s
+step 25/50 loss 0.0224 norm 0.102 | kl to target: right 0.0182, wrong, where corrected 0.0276 | 32 min, ~32 left, 916 tokens/s
+step 26/50 loss 0.0121 norm 0.038 | kl to target: right 0.0108, wrong, where corrected 0.0181 | 33 min, ~31 left, 914 tokens/s
+step 27/50 loss 0.0207 norm 0.075 | kl to target: right 0.0239, wrong, where corrected 0.0216 | 34 min, ~29 left, 920 tokens/s
+step 28/50 loss 0.0173 norm 0.035 | kl to target: right 0.0182, wrong, where corrected 0.0321 | 35 min, ~27 left, 924 tokens/s
+step 29/50 loss 0.0127 norm 0.057 | kl to target: right 0.0182, wrong, where corrected 0.0195 | 36 min, ~26 left, 916 tokens/s
+step 30/50 loss 0.0165 norm 0.052 | kl to target: right 0.0112, wrong, where corrected 0.0352 | 37 min, ~25 left, 919 tokens/s
+step 31/50 loss 0.0142 norm 0.050 | kl to target: right 0.0092, wrong, where corrected 0.0184 | 39 min, ~24 left, 921 tokens/s
+step 32/50 loss 0.0182 norm 0.059 | kl to target: right 0.0218, wrong, where corrected 0.0168 | 40 min, ~23 left, 921 tokens/s
+step 33/50 loss 0.0088 norm 0.048 | kl to target: right 0.0101, wrong, where corrected 0.0038 | 41 min, ~21 left, 920 tokens/s
+step 34/50 loss 0.0173 norm 0.041 | kl to target: right 0.0124, wrong, where corrected 0.0221 | 43 min, ~20 left, 917 tokens/s
+step 35/50 loss 0.0127 norm 0.070 | kl to target: right 0.0137, wrong, where corrected 0.0105 | 45 min, ~19 left, 913 tokens/s
+step 36/50 loss 0.0167 norm 0.050 | kl to target: right 0.0206, wrong, where corrected 0.0214 | 46 min, ~18 left, 916 tokens/s
+step 37/50 loss 0.0131 norm 0.037 | kl to target: right 0.0149, wrong, where corrected 0.0167 | 47 min, ~17 left, 915 tokens/s
+step 38/50 loss 0.0121 norm 0.035 | kl to target: right 0.0106, wrong, where corrected 0.0150 | 48 min, ~15 left, 918 tokens/s
+step 39/50 loss 0.0138 norm 0.093 | kl to target: right 0.0191, wrong, where corrected 0.0078 | 49 min, ~14 left, 920 tokens/s
+step 40/50 loss 0.0121 norm 0.043 | kl to target: right 0.0151, wrong, where corrected 0.0055 | 50 min, ~13 left, 917 tokens/s
+step 41/50 loss 0.0123 norm 0.051 | kl to target: right 0.0140, wrong, where corrected 0.0254 | 53 min, ~12 left, 908 tokens/s
+step 42/50 loss 0.0128 norm 0.057 | kl to target: right 0.0141, wrong, where corrected 0.0143 | 53 min, ~10 left, 912 tokens/s
+step 43/50 loss 0.0089 norm 0.041 | kl to target: right 0.0107, wrong, where corrected 0.0091 | 54 min, ~9 left, 912 tokens/s
+step 44/50 loss 0.0147 norm 0.082 | kl to target: right 0.0183, wrong, where corrected 0.0067 | 55 min, ~8 left, 914 tokens/s
+step 45/50 loss 0.0250 norm 0.113 | kl to target: right 0.0098, wrong, where corrected 0.0321 | 56 min, ~6 left, 919 tokens/s
+step 46/50 loss 0.0091 norm 0.050 | kl to target: right 0.0122, wrong, where corrected 0.0059 | 57 min, ~5 left, 919 tokens/s
+step 47/50 loss 0.0108 norm 0.039 | kl to target: right 0.0130, wrong, where corrected 0.0046 | 58 min, ~4 left, 921 tokens/s
+step 48/50 loss 0.0081 norm 0.045 | kl to target: right 0.0186, wrong, where corrected 0.0047 | 60 min, ~2 left, 918 tokens/s
+step 49/50 loss 0.0203 norm 0.066 | kl to target: right 0.0129, wrong, where corrected 0.0229 | 60 min, ~1 left, 920 tokens/s
+step 50/50 loss 0.0114 norm 0.058 | kl to target: right 0.0227, wrong, where corrected 0.0055 | 63 min, ~0 left, 916 tokens/s
+all completed

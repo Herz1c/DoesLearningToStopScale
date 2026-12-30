@@ -1,8 +1,8 @@
 # Why learned stopping does not generalise, and what to train instead
 
-**Research note | 22 December 2026, results added until 24 December | exploratory. Sections 1–4 use stored data only. Section 5 is the proposal as first written, with corrections marked. Section 7 holds the results of the runs on the RTX box; their full outputs (`runs/prompt_screen`, `runs/distill`) are too large for the repository. The plans written before each round and the verdicts are in `rounds/`.**
+**Research note | 22 December 2026, results added until 30 December | exploratory. Sections 1–4 use stored data only. Section 5 is the proposal as first written, with corrections marked. Section 7 holds the results of the runs on the RTX box; their full outputs (`runs/prompt_screen`, `runs/distill`) are too large for the repository. The plans written before each round and the verdicts are in `rounds/`.**
 
-**Answer.** Our training taught the model *when to close*, as an absolute length. It left the reasoning itself unchanged. An absolute length cannot transfer to problems longer than the training problems. BottleCap's models show a different signature: a roughly proportional cut at every length. The proposal is to stop training on stop points and instead distil a brisker version of the same model, token by token, at every depth of a trace, and only where the shorter answer is still right. **Tested on Qwen3-4B, this works for length but not yet for accuracy on long problems.** The trained model uses 29% fewer tokens on 660 held-out questions of mixed length at the base's accuracy (−0.1 points [−1.9, +1.6]). On 390 new questions with at least 8k thinking tokens it uses 26% fewer and **loses 3.8 points [−6.5, −1.2]**, more than the 2 this project allows. A model trained only on replies below 8k tokens shortens longer problems just as well (slope 1.01), which is the transfer our stop-point training lacked.
+**Answer.** Our training taught the model *when to close*, as an absolute length. It left the reasoning itself unchanged. An absolute length cannot transfer to problems longer than the training problems. BottleCap's models show a different signature: a roughly proportional cut at every length. The proposal is to stop training on stop points and instead distil a brisker version of the same model, token by token, at every depth of a trace, and only where the shorter answer is still right. **Tested on Qwen3-4B, this works for length but not yet for accuracy on long problems.** The trained model uses 29% fewer tokens on 660 held-out questions of mixed length at the base's accuracy (−0.1 points [−1.9, +1.6]). On 390 new questions with at least 8k thinking tokens it uses 26% fewer and **loses 3.8 points [−6.5, −1.2]**, more than the 2 this project allows. A model trained only on replies below 8k tokens shortens longer problems just as well (slope 1.01), which is the transfer our stop-point training lacked. A third round of training, on long questions and aimed at the place where a reply goes wrong, did not repair the accuracy (30 December).
 
 **Status of the claims.** Sections 1 and 2 are measured on our data. Section 3 separates what BottleCap says from what I infer. Section 5 is my own combination of published parts. Its main idea held up in tests: the cut is close to proportional at every length (slope 0.92). The final model met the rules written before rounds r12 and r13, narrowly on two of the three; a larger test then showed that one of them, no loss on long questions, had been met by luck. One central part, pinning the closing token to the base, was wrong and has been replaced (section 7). Training is only worth doing if it beats simply prompting the base model (section 6). It does so clearly only on tasks with explicit constraints; elsewhere it saves about 3 points more tokens at equal accuracy.
 
@@ -36,7 +36,7 @@ For each of the 200 development questions I took the geometric mean of thinking 
 | 07 RL control, step 50 | 1.00 | 1.06 / −1.1 | 0.97 / +1.7 | 1.00 / +0.6 | 1.02 / +5.6 |
 | 08 Efficiency RL, step 40 | 1.00 | 1.03 / −1.4 | 0.92 / +2.8 | 0.97 / +1.8 | 0.99 / +9.4 |
 
-The runs fail in two opposite ways. Weighting long closes equally (04, 06) collapses long problems to 3–4% of their length. Not doing so (03, 05) cuts the middle hard and leaves long traces mostly alone. The slope near 1 for 03 and 05 hides that U-shape, so always read the slope together with the buckets. RL (07, 08) moved length nowhere.
+The runs fail in two opposite ways. Weighting long closes equally (04, 06) collapses long problems to 3–4% of their length. Not doing so (03, 05) cuts the middle hard and leaves long traces mostly alone. The slope near 1 for 03 and 05 hides that U-shape, so always read the slope together with the buckets. RL (07, 08) moved length nowhere, possibly because it trained too little (2.5).
 
 ## 2. Why it happens
 
@@ -49,6 +49,8 @@ The runs fail in two opposite ways. Weighting long closes equally (04, 06) colla
 **2.4 What does separate long from short traces.** For two correct traces of the same question, essentially all the length difference is the *number* of paragraphs. Tokens per paragraph contribute about 0%. So the saving is in taking fewer steps, not in terser steps or an earlier exit. RECAP (2609.27156) reports the same for compressed models. The base already does this by chance: at ≥8k the shortest of its 4 draws, when correct, is 0.80× its mean correct length.
 
 **2.5 Why efficiency RL did nothing.** In run 08 the length bonus had a standard deviation of 0.016 across a group. The correctness reward had 0.50–0.75. The length signal was **30–46 times weaker**, over only 50 steps.
+
+*Correction, 30 December.* The training itself may also have been too weak. Runs 07 and 08 changed the weights by 0.36 and 0.35 (norm of the adapter's change), `gate2_close` by 5.96, about 17 times more. So these runs do not show that RL cannot shorten replies. They show that this small amount of it did not.
 
 **2.6 Our earlier reward contained the same mistake.** `1 − α · length / domain mean` charges by an absolute scale, so a 30k-token maths problem pays far more than a 1k one from the same domain. Together with the 6,144-token rollout cap, the model never saw a long problem rewarded for staying long.
 
@@ -165,6 +167,7 @@ Everything ran on the RTX box and used none of the H200 hours.
 | 1 | Token half passed, accuracy half failed. The run without pinning was not made as planned; pinning turned out to be wrong for another reason |
 | 1b | Passed, on stored replies and by generation (r14): training below 8k carries over to longer problems |
 | 1c | Added after r5, not in the original plan: brevity only where the student is right. Passes the rules of r12 and r13, two of them narrowly. Fails the larger test on long questions of 24 December |
+| 1c, third round | Added on 29 December: long training questions, and correction only where the reasoning goes wrong. Both models still lose accuracy on the same long questions, so this line ends |
 | 2, 27B | Not started |
 
 ### Training must beat the prompt
@@ -477,13 +480,33 @@ The 167 long questions were too few to tell a loss of 0 from one of 7. This test
 
 **Likely cause, not tested.** The gate learns only from training questions that the base had solved in both stored draws, and few of those are long: 42 of the 535 replies in its first round had 8k thinking tokens or more, and 58 in the second, of which 17 and 15 were wrong. On the new questions the base itself is right only 60% of the time. So the gate has hardly seen the kind of problem on which the loss appears. The prompt it learns from is no safer there: −2.8 [−7.4, +1.8] on the earlier 167. It was not run on the new questions.
 
+### Correcting only where the reasoning goes wrong: not shown to help (round local1, 29 and 30 December)
+
+The gate pulls a wrong reply towards the base over its whole length, although most of it may be fine, and it had hardly seen long questions. This round trains on 166 long training questions and tests whether the correction works better at the place where the reply goes wrong. That place is found by letting the base finish the reply from several cuts: where it still gets to the right answer, the mistake comes later. Both new models start from `gate2_close` and train for 50 steps on the same replies. `local3` corrects only the eighth of the thinking that holds the mistake, `whole3` all of it. Plan and rules were written before any reply (`rounds/local1/PLAN.md`). One change was made during the run, before any training: more replies if too few mistakes were located, which happened (53 of the 60 needed; 112 with the second set).
+
+**Verdict: both still lose accuracy, and aiming is not shown to help.** Same 390 long questions, three draws each:
+
+| Model | Right | Points against the base [95%] | Tokens saved [95%] | Maths: points, saved | Code: points, saved |
+|---|---:|---|---|---|---|
+| `gate2_close` (before) | 56.1% | −3.8 [−6.4, −1.3] | 26% [24, 28] | −3.5, 40% | −4.2, 17% |
+| `local3` | 57.4% | **−2.6 [−5.0, −0.1]** | 28% [26, 30] | −5.3 [−8.9, −1.8], 43% | −0.2 [−3.7, +3.4], 19% |
+| `whole3` | 56.8% | **−3.1 [−5.7, −0.5]** | 24% [22, 26] | −5.5 [−9.5, −1.6], 38% | −1.0 [−4.3, +2.4], 16% |
+
+- **Rule 1, no loss against the base: failed by both**, by `local3` narrowly.
+- **Rule 2, aiming helps: not shown.** `local3` against `whole3` is +0.5 points [−1.9, +2.8], with 5.5% [3.5, 7.5] fewer tokens. The control with a random place was therefore not trained.
+- **Rule 3, better than `gate2_close`: neither.** `local3` +1.3 [−1.2, +3.8], `whole3` +0.8 [−1.6, +3.2]. More rounds of this gate are not the way to repair long questions, and this line ends. A gain of 1 or 2 points would be too small for this test to show.
+- **On questions of mixed length there is no sign of a gain either.** On the 160 selection questions, one draw, `local3` is 5.9 points below the base [−10.9, −1.2] and `whole3` 4.7 [−10.3, +0.6]. Both passed the check, which only catches broken models. `gate2_close` is 2.1 below [−5.9, +1.9] on the same questions; `local3` against it is −3.9 [−9.4, +1.3].
+- **The mistakes do not sit where training changed the model most.** They are spread evenly over the thinking. The model differs from the base as much there as at the same depth of other wrong replies (ratio 1.03 [0.83, 1.24]).
+
+**A hint, not a result:** code comes close to the base while maths does not, and maths is also shortened far more (43% against 19%). No rule covered this split. Maths replies may simply be cut too much.
+
 ## 8. What to expect, and what would prove me wrong
 
 **Realistic target on 4B: 15–25% fewer thinking tokens at every length, with accuracy within noise.** CRISP gets 17–20% on AIME-level problems, and the model's own spread suggests about 20% is reachable. Do not expect the 60% headline of the short tasks. 27B has more slack, and ThinkingCap's 20–30% on hard maths and code is a sensible reference there.
 
-**Outcome on 4B:** 29% of all tokens and 25% at ≥8k, so somewhat more than expected. Accuracy is within noise overall, but 3.8 points [1.2, 6.5] lower on 390 new long questions, so the target is met for length and not for accuracy at every length.
+**Outcome on 4B:** 29% of all tokens and 25% at ≥8k, so somewhat more than expected. Accuracy is within noise overall, but 3.8 points [1.2, 6.5] lower on 390 new long questions, so the target is met for length and not for accuracy at every length. The third round did not change that.
 
-**Next step I would take:** a third round of the gate with long training questions, including those the base solves only some of the time, then the same 390 questions as the test. They stay valid for that as long as nothing is trained or chosen on them.
+**Next step I would take:** the third round of the gate, proposed here on 24 December, is done and did not help (round local1). Next I would fine-tune on the model's own shortest correct full replies, with a limit on how much maths is shortened. That needs a new plan first. The 390 questions have now tested three models. They stay valid as long as nothing is trained or chosen on them.
 
 The diagnosis is wrong if:
 - the concise prompts alone give a slope well below 1, because the model then also treats brevity as a length;
@@ -505,8 +528,9 @@ Later rounds, with the plan of each in `rounds/<round>/PLAN.md`:
 - **Length transfer** (r14): training with `--max-thinking 8000`; numbers in `rounds/r14/result.txt`.
 - **Final comparison** (r12, r13): `verdict.py --rounds r12,r13`, which also applies the written rules.
 - **Long questions** (long1, long2): `long_test.py prepare --round long1`, then `long2`, then `long_test.py report`. The commands are at the top of the script; the output is in `rounds/long2/result.txt`.
+- **Correction at the mistake** (local1): `local_gate.sh` runs every step, `local_gate_extra.sh` adds the second set of replies. Together about 19 h on the RTX; the output is in `rounds/local1/result.txt`.
 
-**Without the raw output:** `rounds/replies.csv` has one row per scored reply of every round and of the stored base draws, with lengths and grading but no text (`export_replies.py` writes it). The accuracy and token numbers of section 7 can be recomputed from it. Training logs and the token scores of stage 0c are in `rounds/distill/`.
+**Without the raw output:** `rounds/replies.csv` has one row per scored reply of every round and of the stored base draws (not the continuations used to locate mistakes in local1), with lengths and grading but no text (`export_replies.py` writes it). The accuracy and token numbers of section 7 can be recomputed from it. Training logs and the token scores of stage 0c are in `rounds/distill/`.
 
 Run from the repository root. These only read `runs/stop_v3`:
-`slope.py` (section 1), `markers.py` (2.2), `headroom.py` and `decomp.py` (2.4), `noise.py` (2.7), `mine.py` (section 4). `weight_delta.py` and `st.py` fetch public weights for section 3. The ratio in 2.5 was computed from `experiments/long_reasoning/rl_reward.py`. Suffix share and closing probabilities come from the 14 December audit (`analysis/long_audit`).
+`slope.py` (section 1), `markers.py` (2.2), `headroom.py` and `decomp.py` (2.4), `noise.py` (2.7), `mine.py` (section 4). `weight_delta.py` and `st.py` fetch public weights for section 3. The ratio in 2.5 was computed from `experiments/long_reasoning/rl_reward.py`; the weight changes there are the norm of the scaled product of the two LoRA matrices over all layers, for run 07 at step 50 and run 08 at step 40. Suffix share and closing probabilities come from the 14 December audit (`analysis/long_audit`).
