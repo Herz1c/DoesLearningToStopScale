@@ -74,6 +74,18 @@ def test_bank():
     assert not short_bank.choose("q", own, [(reply(0, 1), False), (reply(1, 4), False)])["matched"], "no right brief reply"
 
 
+def test_made_up():
+    """The smoke run gets targets even if no reply ended; real runs never do."""
+    capped = [(reply(k, 9 - k, False), False) for k in range(4)]
+    rows = [short_bank.choose(f"q{k}", capped, capped[:2]) for k in range(5)]
+    assert not any(r["matched"] for r in rows)
+    short_bank.make_up(rows, {f"q{k}": capped for k in range(5)}, {f"q{k}": capped[:2] for k in range(5)})
+    made = [r for r in rows if r["reliable"]]
+    assert len(made) == 3 and len(made[0]["target"]["B"]) == 6 and len(made[0]["target"]["E"]) == 8 and sum(r["matched"] for r in rows) == 3
+    source = (REPO / "stopping" / "short_bank.py").read_text(encoding="utf-8")
+    assert source.count("make_up(rows, own, concise)") == 2 and "if c.SMOKE:\n        make_up(rows, own, concise)" in source
+
+
 def bank_rows():
     prompt = [{"role": "user", "content": "What is 40 plus 2?"}]
     text = lambda n: enc("We add " * n + "\n</think>\n\nSo it is \\boxed{42}.<|im_end|>")  # noqa: E731
@@ -132,13 +144,19 @@ def test_losses():
 def test_alike():
     """The check of the kernels' gradients lets rounding pass and nothing else."""
     import torch
-    from stopping.short_check import ALIKE, alike
+    from stopping.short_check import alike, faulty
     torch.manual_seed(0)
     plain = {f"layers.{k}.{kind}.lora_{x}.default.weight": torch.randn(50, 40) for k in (0, 1) for kind in ("a.in_proj_qkv", "b.q_proj") for x in "AB"}
     near = alike({n: g * 1.02 + 0.02 * torch.randn_like(g) for n, g in plain.items()}, plain)
     assert set(near) == {"all", "in_proj_qkv", "q_proj"} and min(near.values()) > 0.99
     wrong = alike({n: -g if "in_proj_qkv" in n else g for n, g in plain.items()}, plain)
-    assert wrong["in_proj_qkv"] < 0 and wrong["q_proj"] > 0.99 and wrong["all"] < ALIKE
+    assert wrong["in_proj_qkv"] < 0 and wrong["q_proj"] > 0.99 and set(faulty(wrong, near)) == {"all", "in_proj_qkv"} and not faulty(near, near)
+
+
+def test_faulty():
+    from stopping.short_check import faulty
+    assert not faulty({"all": 0.97, "x": 0.955}, {"all": 0.98, "x": 0.97}), "as rounding goes"
+    assert faulty({"all": 0.97, "x": 0.94}, {"all": 0.98, "x": 0.97}) == ["x"] and faulty({"x": 0.89}, {"x": 0.89}) == ["x"] and faulty({"x": float("nan")}, {"x": 0.99}) == ["x"]
 
 
 def test_restart():

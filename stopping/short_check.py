@@ -8,8 +8,9 @@ For the base and for a merged checkpoint. They came apart for this family elsewh
 checkpoint is saved as a text-only model, which the engine loads through another class than the base.
 
 "gradient": Transformers computes the linear attention with flash-linear-attention where that is installed. "compare" sees only what comes out of
-it; the training also rests on what its backward pass gives. So the adapter's gradient on one chain of real text is worked out twice, with the
-kernels and without. Rounding makes them differ a little; a wrong one points elsewhere.
+it; the training also rests on what its backward pass gives. So the adapter's gradient on one chain of real text is worked out three times: with the
+kernels, without them, and without them in 32 bits. Training is done in 16 bits, which alone turns a gradient a little. The kernels pass if they are
+about as close to the 32-bit gradient as plain PyTorch in 16 bits is; a wrong backward pass would be farther away.
 """
 
 import json
@@ -22,7 +23,7 @@ from evaluation import chat  # noqa: E402
 from stopping import settle_common as c  # noqa: E402
 
 LIMIT = 0.10         # mean difference of a token's log-probability, in nats
-ALIKE = 0.95         # least cosine between the two gradients, over all weights and for each kind of layer
+WORSE, LEAST = 0.02, 0.90       # how much smaller the kernels' cosine to the 32-bit gradient may be than plain PyTorch's in 16 bits; and the least it may be
 KERNELS = ("fla", "causal_conv1d")
 QUESTIONS = ["How many positive divisors does 5040 have?", "A train covers 180 km in 2 hours and 15 minutes. What is its mean speed?",
              "What is the remainder of 7^100 divided by 13?", "Name the smallest prime larger than 200 and explain why it is prime."]
@@ -75,14 +76,14 @@ def compare(model):
 
 
 def one_gradient(how, adapter, out):
-    """The adapter's gradient on the check's replies, joined to one chain. how: "fast" as in training, "plain" without the kernels."""
-    if how == "plain":
+    """The adapter's gradient on the check's replies, joined to one chain. how: "fast" as in training, "plain" without the kernels, "exact" so in 32 bits."""
+    if how != "fast":
         sys.modules.update({name: None for name in KERNELS})        # before the first import of Transformers' model
     import torch
     from peft import PeftModel
     from transformers import AutoModelForCausalLM
     from stopping.train_long import trace_loss
-    base = AutoModelForCausalLM.from_pretrained(c.MODEL, revision=s.REVISION, dtype=torch.bfloat16).to(c.DEVICE)
+    base = AutoModelForCausalLM.from_pretrained(c.MODEL, revision=s.REVISION, dtype=torch.float32 if how == "exact" else torch.bfloat16).to(c.DEVICE)
     used = [name for name in KERNELS if sys.modules.get(name)]         # those the model's code really could load
     base.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     base.enable_input_require_grads()
@@ -106,28 +107,35 @@ def alike(fast, plain):
     return {kind: float(ab / (aa * bb).sqrt()) for kind, (ab, aa, bb) in sums.items()}
 
 
+def faulty(fast, plain):
+    """The kinds of layers whose gradient is farther from the 32-bit one than 16 bits explain. Both: kind -> cosine to the 32-bit gradient."""
+    return [kind for kind in fast if not (fast[kind] >= plain[kind] - WORSE and fast[kind] >= LEAST)]
+
+
 def gradient(folder):
     import subprocess
     import torch
-    files = {how: s.ROOT / "check" / f"gradient.{how}.pt" for how in ("fast", "plain")}
+    files = {how: s.ROOT / "check" / f"gradient.{how}.pt" for how in ("fast", "plain", "exact")}
     for how, path in files.items():
         subprocess.run([sys.executable, __file__, f"one_{how}", str(Path(folder) / "adapter")], check=True)
-    fast, plain = (torch.load(path, map_location="cpu", weights_only=True) for path in files.values())
-    found = alike(fast["gradient"], plain["gradient"])
-    (s.ROOT / "check.gradient.json").write_text(json.dumps({"kernels": fast["used"], "tokens": fast["tokens"], "loss": [fast["loss"], plain["loss"]], "cosine": found}, indent=1))
-    print(f"kernels {fast['used'] or 'none: plain PyTorch, right but slow'}; one chain of {fast['tokens']} tokens; loss {fast['loss']:.4f} and {plain['loss']:.4f}; cosine of the gradients: "
-          + ", ".join(f"{k} {v:.4f}" for k, v in sorted(found.items())), flush=True)
+    fast, plain, exact = (torch.load(path, map_location="cpu", weights_only=True) for path in files.values())
+    found = {name: alike(a["gradient"], b["gradient"]) for name, a, b in (("kernels to 32 bits", fast, exact), ("plain to 32 bits", plain, exact), ("kernels to plain", fast, plain))}
+    wrong = faulty(found["kernels to 32 bits"], found["plain to 32 bits"])
+    (s.ROOT / "check.gradient.json").write_text(json.dumps({"kernels": fast["used"], "tokens": fast["tokens"], "loss": [x["loss"] for x in (fast, plain, exact)], "cosine": found, "faulty": wrong}, indent=1))
+    print(f"kernels {fast['used'] or 'none: plain PyTorch, right but slow'}; one chain of {fast['tokens']} tokens; loss {fast['loss']:.4f}, plain {plain['loss']:.4f}, 32 bits {exact['loss']:.4f}")
+    for name, values in found.items():
+        print(f"cosine, {name}: " + ", ".join(f"{k} {v:.4f}" for k, v in sorted(values.items())), flush=True)
     for path in files.values():
         path.unlink()
-    if not all(v >= ALIKE for v in found.values()) or not abs(fast["loss"] - plain["loss"]) < 0.05:
-        raise SystemExit(f"the fast kernels do not give the gradients of the plain version (cosine below {ALIKE}): the arms would be trained wrongly")
+    if wrong or not abs(fast["loss"] - exact["loss"]) < 0.05:
+        raise SystemExit(f"the fast kernels' gradients are farther from the 32-bit ones than rounding explains ({', '.join(wrong) or 'the loss'}): the arms would be trained wrongly")
 
 
 def main():
     what, merged = sys.argv[1:]
     if what == "gradient":
         return gradient(merged)
-    if what in ("one_fast", "one_plain"):
+    if what in ("one_fast", "one_plain", "one_exact"):
         return one_gradient(what[4:], merged, s.ROOT / "check" / f"gradient.{what[4:]}.pt")
     if what == "replies":
         import subprocess

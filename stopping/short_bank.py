@@ -37,6 +37,16 @@ def choose(question, own, concise):
             "keep": (a or rng.choice([r for r, _ in pick]))["token_ids"]}
 
 
+def make_up(rows, own, concise):
+    """Smoke runs only: inside their short limits hardly a reply of the real model ends, and without targets nothing after this would be tried.
+    So the first questions get targets from whatever replies there are, right or not."""
+    need = max(s.PLAN["min_matched"], s.PLAN["group"]) + 1
+    for r in [r for r in rows if not r["reliable"]][:max(0, need - sum(r["reliable"] for r in rows))]:
+        ordinary, brief = ([x["token_ids"] for x, _ in t[r["id"]]] for t in (own, concise))
+        r.update(matched=True, reliable=True, target={"A": ordinary[0], "B": min(ordinary, key=len), "E": min(brief, key=len)})
+        print(f"SMOKE: made-up targets for {r['id']}")
+
+
 def table(name, count):
     path = s.ROOT / "bank" / f"{name}.jsonl"
     replies, grades = c.keyed(c.read_rows(path), path), c.keyed(c.read_rows(settle_grade.grades_path(path)))
@@ -55,6 +65,8 @@ def main():
     if set(own) != set(questions) or set(concise) != set(questions):
         raise SystemExit("the bank does not cover the training questions")
     rows = [dict(choose(q, own[q], concise[q]), domain=questions[q]["domain"], prompt=questions[q]["prompt"]) for q in sorted(questions)]
+    if c.SMOKE:
+        make_up(rows, own, concise)
     matched = [r for r in rows if r["matched"]]
     lengths = {arm: [len(r["target"][arm]) for r in matched] for arm in ("A", "B", "E")}
     ratio = {arm: round(sum(lengths[arm]) / max(1, sum(lengths["A"])), 3) for arm in lengths}

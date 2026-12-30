@@ -21,7 +21,7 @@ Decided by rule, not by looking:
 - **Length bands** of the questions, by the mean thinking of these four replies: under 2k, 2-8k, 8-32k, 32-100k. The arms are compared on other replies, so no question is put in a band by the replies it is judged on.
 - **Too few long questions.** With fewer than 30 mathematics and choice questions beyond 8k, no arm can go on: harder questions or a larger model come first.
 
-Before that: the engine (vLLM) and the trainer (Transformers) have to give the same log-probabilities, for the base and for a merged checkpoint. More than 0.10 nats a token apart on average stops everything. So does a gradient of the fast kernels for the linear attention that points elsewhere than plain PyTorch's (cosine below 0.95, over all weights or for one kind of layer).
+Before that: the engine (vLLM) and the trainer (Transformers) have to give the same log-probabilities, for the base and for a merged checkpoint. More than 0.10 nats a token apart on average stops everything. So do wrong gradients from the fast kernels for the linear attention: their cosine to a gradient worked out in 32 bits without them may be at most 0.02 below that of plain PyTorch in 16 bits, and not below 0.90, over all weights and for each kind of layer. (Changed on 2026-12-31, after a smoke run and before any real stage. The first version compared the kernels with plain PyTorch, both in 16 bits, with a limit of 0.95. The smoke run gave 0.98 over all weights and 0.951 for one kind of layer, with no way to tell rounding from a fault.)
 
 ## Stage 2, `first`: seven arms
 
