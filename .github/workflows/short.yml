@@ -59,9 +59,9 @@ jobs:
           pip list | grep -iE "^(vllm|torch|transformers|peft|numpy) "
           python chains/ci/make.py hybrid "$RUNNER_TEMP/tiny"
           echo "SHORT_MODEL=$RUNNER_TEMP/tiny" >> "$GITHUB_ENV"
-      - run: python stopping/short_train.py --check --out checkpoints/check
-      - run: python stopping/short_check.py replies checkpoints/check/merged
-      - run: python stopping/short_check.py compare checkpoints/check/merged
+      - run: python stopping/short_train.py --check --out checkpoints/short_smoke/check
+      - run: python stopping/short_check.py replies checkpoints/short_smoke/check/merged
+      - run: python stopping/short_check.py compare checkpoints/short_smoke/check/merged
   sources:       # are there enough questions? the real sources and the real numbers
     runs-on: ubuntu-24.04
     timeout-minutes: 60
