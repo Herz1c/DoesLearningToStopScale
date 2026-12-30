@@ -117,6 +117,13 @@ def versus(arm, base, ids, draws=DRAWS):
     return {"questions": len(ids), "saved": span(100 * (1 - t.sum() / t0.sum()), saved), "accuracy": span(100 * (a - a0).mean(), gained)}
 
 
+def shape(table, base):
+    """How the replies end, %: unfinished, thinking closed more than once; and the change of accuracy when a second </think> is no fault."""
+    rows, right = [r for t in table.values() for r in t], lambda t: float(np.mean([np.mean([r["knows"] and r["finished"] for r in t[q]]) for q in sorted(base)]))
+    return {"unfinished": round(100 * float(np.mean([not r["finished"] for r in rows])), 1), "twice": round(100 * float(np.mean([r["closes"] > 1 for r in rows])), 1),
+            "lenient": round(100 * (right(table) - right(base)), 2)}
+
+
 def capped(base, cuts, cap, count):
     """The base's first replies with those thinking beyond the limit cut there."""
     return {q: [cuts.get((q, r["sample"], cap), r) for r in rows[:count]] for q, rows in base.items()}
@@ -171,6 +178,7 @@ def first():
         for name, table in arms.items():
             tokens, right = (float(x.mean()) for x in per_question(table, parts["long"]))
             result[name]["lead"] = round(100 * (right - limit_at(points, tokens)), 2)
+    shapes = {name: shape(table, base) for name, table in {"base": base, **arms}.items()}
     verdict = {a: goes_on(result[a], result["brief prompt"]) if parts["long"] else "too few long questions" for a in s.ARMS}
     passed = sorted((a for a in s.ARMS if verdict[a] == "goes on"), key=lambda a: -result[a]["lead"])
     chosen, pairs = passed[:2], {"B - A": ("B", "A"), "E - B": ("E", "B"), "C - B": ("C", "B"), "D - C2": ("D", "C2")}
@@ -191,11 +199,13 @@ def first():
                      + (f"{math['accuracy'][0]:+.1f} | " if math else "- | ") + f"{result[a].get('lead', 0):+.1f} | {verdict[a]} |")
     lines += ["", "## Arm against arm", "", "| | " + " | ".join(("all", "long", "long math")) + " |", "| --- | ---: | ---: | ---: |"]
     lines += [f"| {name} | " + " | ".join(cell(x) for x in row.values()) + " |" for name, row in contrast.items()]
+    lines += ["", "## How the replies end", "", "| | not finished | second </think> | accuracy if a second </think> were no fault |", "| --- | ---: | ---: | ---: |"]
+    lines += [f"| {name} | {x['unfinished']:.1f}% | {x['twice']:.1f}% | {x['lenient']:+.1f} |" for name, x in shapes.items()]
     for g, table in curve.items():
         lines += ["", f"## Right and finished within so many tokens, %: {g}", "", "| | " + " | ".join(f"{t:,}" for t in marks) + " |", "| --- |" + " ---: |" * len(marks)]
         lines += [f"| {name} | " + " | ".join(f"{x:.1f}" for x in row) + " |" for name, row in table.items()]
     (s.ROOT / "first.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (s.ROOT / "first.json").write_text(json.dumps({"goes_on": chosen, "verdict": verdict, "result": result, "contrast": contrast, "curve": curve, "marks": marks,
+    (s.ROOT / "first.json").write_text(json.dumps({"goes_on": chosen, "verdict": verdict, "result": result, "contrast": contrast, "shapes": shapes, "curve": curve, "marks": marks,
                                                    "bank": json.loads((s.ROOT / "bank.json").read_text())}, indent=1))
     print("\n".join(lines))
 

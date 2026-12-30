@@ -2,7 +2,7 @@
 
 Written before anything of it was run. Changes after the first real stage has started go to the end of this file, with date and reason.
 
-This is a study of its own. The Settle study (`PREREGISTRATION.md`, Qwen3-4B) goes on unchanged; nothing here reads or writes its results, except that the questions drawn for it are left out here.
+This is a study of its own. The Settle study (`PREREGISTRATION.md`, Qwen3-4B) is apart from it; nothing here reads or writes its results, except that the questions drawn for it are left out here.
 
 ## Question
 
@@ -45,7 +45,7 @@ Before that: the engine (vLLM) and the trainer (Transformers) have to give the s
 
 **What is reported**, whatever comes out: tokens saved and change of accuracy, paired by question with 95% bootstrap intervals, for all questions, each band, mathematics and choice apart, long mathematics, and questions the base solved only after 8,192 tokens; right answers within each budget from 2k to 100k; the pairs B-A (does choosing short replies matter), E-B (does the brief request do better than selection), C-B (does KL protect), D-C2 (does it help to shorten only what is reliable).
 
-A reply that does not end within the limit counts as wrong, with the tokens it used.
+A reply that does not end within the limit counts as wrong, with the tokens it used. So does one that closes its thinking more than once: what follows the first `</think>` is what a user is shown. Because that rule can decide a comparison by itself, the share of such replies and the accuracy without the rule are printed for every arm. The rule for going on uses the strict count.
 
 ## Who goes on
 

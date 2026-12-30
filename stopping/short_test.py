@@ -173,6 +173,12 @@ def test_verdict():
     assert short_report.limit_at([(100, 0.2), (300, 0.6)], 200) == 0.4 and short_report.limit_at([(300, 0.6), (100, 0.2)], 900) == 0.6
 
 
+def test_shape():
+    base = {"q": [{"knows": True, "finished": True, "closes": 1}] * 2}
+    twice = {"q": [{"knows": True, "finished": True, "closes": 2}, {"knows": True, "finished": False, "closes": 0}]}
+    assert short_report.shape(twice, base) == {"unfinished": 50.0, "twice": 50.0, "lenient": -50.0}
+
+
 def test_answers():
     math, choice = {"task": "math_boxed", "answer": "0.5"}, {"task": "multiple_choice", "answer": "B"}
     assert short_cap.right(math, c.answer_of("math_boxed", "\\frac{1}{2}}$")) and not short_cap.right(math, c.answer_of("math_boxed", "2}"))
