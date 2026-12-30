@@ -29,7 +29,7 @@ class Engine:
         program = lambda right: f"print(int(input()) + {1 if right else 2})\n"  # noqa: E731
         right = rng.random() < 0.8
         answer = {"math": f"So it is \\boxed{{{42 if right else 41}}}.", "choice": f"Because.\nFinal answer: {'B' if right else 'C'}", "code": f"Here:\n```python\n{program(right)}```"}[kind]
-        if params.seed is None:
+        if params.seed is None and params.temperature == 0:
             out = {"math": "42}$" if right else "7}", "choice": " B" if right else " C", "code": program(right)}[kind]
         elif self.close in prompt:
             out = answer + "<|im_end|>"
@@ -37,10 +37,12 @@ class Engine:
             size = rng.choice((8, 25, 60, 110)) * (0.6 if self.trained else 1) * rng.uniform(0.7, 1.6)
             parts = [rng.choice(("We look at the next case and add what is left", "Wait, the sum before was not quite right here", "This gives the same value as in the first line"))
                      + f" ({rng.randrange(1000)})" + rng.choice((".\n\n", ". But then ", ". ")) for _ in range(int(size))]
-            out = "<think>\n" + "".join(parts) + "done.\n</think>\n\n" + answer + "<|im_end|>"
+            out = ("" if text.endswith("<think>\n") else "<think>\n") + "".join(parts) + "done.\n</think>\n\n" + answer + "<|im_end|>"
         ids = self.tokenizer.encode(out, add_special_tokens=False)
         room = min(params.max_tokens, self.longest - len(prompt))
         reply = SimpleNamespace(token_ids=ids[:room], text=self.tokenizer.decode(ids[:room], skip_special_tokens=True), finish_reason="stop" if len(ids) <= room else "length")
+        if params.logprobs is not None:
+            reply.logprobs = [{t: SimpleNamespace(logprob=-1.0)} for t in reply.token_ids]
         return SimpleNamespace(request_id=number, finished=True, outputs=[reply], prompt_token_ids=prompt, num_cached_tokens=0)
 
 

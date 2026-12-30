@@ -1,0 +1,156 @@
+"""Runs "short chains, long tests" (SHORT_CHAINS.md) on one or more cards.
+
+    python chains/short.py plan
+    python chains/short.py prepare                      # downloads and questions; no card, needs a network
+    python stopping/short_test.py                       # on the GPU machine
+    SMOKE=1 python chains/short.py all --cards 0        # everything in small; both are needed before a real stage starts
+    python chains/short.py measure --cards 0            # how long the base thinks -> runs/short/measure.md
+    python chains/short.py first --cards 0,1            # the six arms -> runs/short/first.md
+
+Needs SOURCES (the question sources), SETTLE_RUN (runs/settle of the Settle study) and that study's data/, bench/ and bench_reference/.
+Work in a clone of its own: never in the folder the Settle study runs from.
+
+The scheduler is the Settle study's (chains/settle.py: Runner): jobs in the order of their needs, one try more after a failure, finished
+work kept, results that were changed or made by another version of the code refused.
+"""
+
+import argparse
+import collections
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(HERE))
+from stopping import short_common as s  # noqa: E402
+from stopping import settle_common as c  # noqa: E402
+from chains import settle as runner  # noqa: E402
+
+STAGES = ("measure", "first")
+ONLINE = ("prepare", "pools")
+
+
+def jobs():
+    r, listed, names = s.ROOT, [], set()
+
+    def add(stage, name, kind, needs, hours, script, *arguments):
+        job = runner.Job(stage, name, kind, needs, hours, f"stopping/{script}.py", *arguments)
+        assert name not in names and all(n in names for n in job.needs), name
+        names.add(name)
+        listed.append(job)
+
+    def replies(stage, name, needs, hours, out, data, samples, cap, sampling, purpose, *more):
+        add(stage, name, "card", needs, hours, "short_generate", "--data", r / "pool" / data, "--out", r / out, "--samples", samples, "--cap", cap,
+            "--sampling", sampling, "--purpose", purpose, *more)
+        add(stage, f"{name}.grades", "judge", name, 0.2, "short_grade", "--data", r / "pool" / data, "--replies", r / out)
+    learn, p = ("--domains", "math", "choice"), s.PLAN
+    add("measure", "prepare", "cpu", "", 0.1, "short_pools", "prepare")
+    add("measure", "pools", "judge", "prepare", 0.5, "short_pools", "draw")
+    add("measure", "check.train", "card", "prepare", 0.3, "short_train", "--check", "--out", s.CKPT / "check")
+    add("measure", "check.replies", "card", "check.train", 0.1, "short_check", "replies", s.CKPT / "check" / "merged")
+    add("measure", "check.compare", "card", "check.replies", 0.05, "short_check", "compare", s.CKPT / "check" / "merged")
+    replies("measure", "plain", "pools check.compare", 2.0, "measure/plain.jsonl", "dev.jsonl", p["measure_samples"], "test", "plain", "measure")
+    replies("measure", "penalty", "pools check.compare", 1.0, "measure/penalty.jsonl", "dev.jsonl", p["penalty_samples"], "test", "penalty", "measure")
+    add("measure", "measured", "cpu", "plain.grades penalty.grades", 0.01, "short_report", "measure")
+    replies("first", "own", "measured", 2.0, "bank/own.jsonl", "train.jsonl", p["own"], "train", "chosen", "bank")
+    replies("first", "concise", "measured", 0.7, "bank/concise.jsonl", "train.jsonl", p["concise"], "train", "chosen", "bank.concise", "--concise")
+    add("first", "bank", "cpu", "own.grades concise.grades", 0.01, "short_bank")
+    replies("first", "base", "measured", 2.0, "first/base.jsonl", "dev.jsonl", p["base_samples"], "test", "chosen", "first", *learn)
+    replies("first", "brief", "measured", 0.8, "first/brief.jsonl", "dev.jsonl", p["samples"], "test", "chosen", "first", *learn, "--concise")
+    add("first", "cap", "card", "base", 0.5, "short_cap")
+    for arm in s.ARMS:
+        add("first", f"train.{arm}", "card", "bank", 0.5 if arm in "ABE" else 1.2, "short_train", "--arm", arm, "--out", s.CKPT / arm, "--seed", 0)
+        replies("first", arm, f"train.{arm}", 0.7, f"first/{arm}.jsonl", "dev.jsonl", p["samples"], "test", "chosen", "first", *learn, "--model", s.CKPT / arm / "merged")
+    add("first", "compared", "cpu", "base.grades brief.grades cap " + " ".join(f"{a}.grades" for a in s.ARMS), 0.01, "short_report", "first")
+    return listed
+
+
+def results(job):
+    script, at = Path(job.command[0]).stem, {a: b for a, b in zip(job.command, job.command[1:]) if a.startswith("--")}
+    out, r = Path(at["--out"]) if "--out" in at else None, s.ROOT
+    if script == "short_generate":
+        return [out]
+    if script == "short_grade":
+        return [Path(at["--replies"][:-len(".jsonl")] + ".grades.jsonl")]
+    if script == "short_train":
+        return sorted((out / "merged").glob("*")) + [out / "done.json"]
+    return {"short_pools": [r / "math500.jsonl", r / "avoid_aime.jsonl"] if job.command[1:] == ["prepare"] else [r / "pool" / f"{n}.jsonl" for n in ("against", "dev", "train")],
+            "short_check": [r / "check.json"] if "compare" in job.command else [r / "check" / f"{n}.jsonl" for n in ("base", "merged")],
+            "short_bank": [r / "bank" / "examples.jsonl", r / "bank.json"], "short_cap": [r / "first" / "cap.jsonl"],
+            "short_report": [s.SETTINGS, r / "dev.tags.json", r / "measure.md"] if job.command[-1] == "measure" else [r / "first.json", r / "first.md"]}[script]
+
+
+def report(job):
+    """No job's code may change unnoticed here: the first report also writes the settings that later jobs use."""
+    return False
+
+
+def code_print(reports=True):
+    texts = {name: text for script in {j.command[0] for j in jobs()} | {"stopping/short_test.py"} for name, text in runner.files_of(script)}
+    for name in ("chains/short.py", "chains/settle.py"):
+        texts[name] = c.program(HERE / name)
+    if not reports:
+        del texts["stopping/short_test.py"]
+    return c.fingerprint(sorted(texts.items()), runner.libraries())
+
+
+for name, value in {"jobs": jobs, "STAGES": STAGES, "ONLINE": ONLINE, "results": results, "report": report, "code_print": code_print,
+                    "SILENT": {"card": 2 * 60 * 60},            # near the end only replies of 100,000 tokens are left, and none may end for long
+                    "RECEIPTS": {"short_tests.json": ("python stopping/short_test.py", True), "short_smoke.json": ("SMOKE=1 python chains/short.py all --cards 0", False)}}.items():
+    setattr(runner, name, value)
+runner.Runner.DRILL = {"base": lambda: len(c.read_rows(s.ROOT / "first" / "base.jsonl")) >= 3, "train.B": lambda: (s.CKPT / "B" / "state.pt").exists()}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("stage", choices=STAGES + ("plan", "prepare", "all"))
+    parser.add_argument("--cards", default="0")
+    a = parser.parse_args()
+    os.chdir(HERE)
+    if a.stage == "plan":
+        for stage in STAGES:
+            mine, count = [j for j in jobs() if j.stage == stage], collections.Counter(j.kind for j in jobs() if j.stage == stage)
+            print(f"{stage}: {dict(count)}; " + "; ".join(f"{n} card{'s' if n > 1 else ''}: {wall:.1f} h, {used:.1f} card hours" for n in (1, 2, 4) for wall, used in [runner.simulate(mine, n)]))
+        return print("Estimates; the stage \"measure\" gives the real speed.")
+    if a.stage == "all" and not c.SMOKE:
+        raise SystemExit("\"all\" is for smoke runs only: look at measure.md before the arms are trained")
+    if not c.SMOKE and c.MODEL != "Qwen/Qwen3.5-4B":
+        raise SystemExit(f"SHORT_MODEL is {c.MODEL}: this study is about Qwen/Qwen3.5-4B")
+    if (HERE / "runs" / "settle" / "ledger.tsv").exists():
+        raise SystemExit("the Settle study runs from this folder: use a clone of its own for this one")
+    runner.preflight()
+    if not c.SMOKE and a.stage != "prepare":
+        runner.tested()
+    s.ROOT.mkdir(parents=True, exist_ok=True)
+    import fcntl
+    lock = (s.ROOT / ".lock").open("w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit("this study is already running here")
+    except OSError as error:
+        runner.stamp(f"NOTE: {s.ROOT} cannot be locked ({error}): take care that this is started only once")
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
+    changed = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True).stdout.strip()
+    runner.stamp(f"stage {a.stage}{' (SMOKE: nothing here is a result)' if c.SMOKE else ''}, {c.MODEL}, cards {a.cards}, {runner.cores()} cores, code at {runner.commit()}")
+    if changed and not c.SMOKE:
+        raise SystemExit(f"commit these changes first, or no one can say later what ran:\n{changed}")
+    try:
+        if a.stage == "prepare":
+            finished = runner.Runner(("measure",), [], only=ONLINE).run()
+        else:
+            finished = runner.Runner(STAGES if a.stage == "all" else (a.stage,), a.cards.split(",")).run()
+    finally:
+        runner.stamp(f"card hours so far: {runner.ledger()}")
+    if finished:
+        runner.stamp(f"stage {a.stage} finished")
+        if a.stage == "all":
+            runner.receipt("short_smoke.json")
+    if a.stage != "prepare":
+        runner.show(*(("measure.md",) if a.stage == "measure" else ("bank.md", "first.md")))
+
+
+if __name__ == "__main__":
+    main()

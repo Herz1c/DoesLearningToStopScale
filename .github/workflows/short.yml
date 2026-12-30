@@ -1,0 +1,90 @@
+# What can be checked of "short chains, long tests" without a card. The smoke run on the GPU machine is still needed.
+name: short
+on:
+  push:
+    branches: [short-chains]
+    paths: ["**.py", ".github/workflows/short.yml"]
+permissions:
+  contents: read
+env:
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  PYTHONUNBUFFERED: "1"
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - &sandbox
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - &packages
+        run: |
+          pip install -q torch==2.14.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "transformers==5.22.*" "peft==0.21.*" "math-verify[antlr4_13_2]" pandas pyarrow psutil
+      - run: python stopping/short_test.py
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: {SMOKE: "1", SETTLE_DEVICE: cpu, PYTHONPATH: chains/ci/fake}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - *sandbox
+      - *packages
+      - run: |
+          python chains/ci/make.py hybrid "$RUNNER_TEMP/tiny"
+          python chains/ci/make.py inputs "$RUNNER_TEMP/sources"
+          echo "SHORT_MODEL=$RUNNER_TEMP/tiny" >> "$GITHUB_ENV"
+          echo "SOURCES=$RUNNER_TEMP/sources" >> "$GITHUB_ENV"
+      - run: python chains/short.py prepare
+      - run: python chains/short.py all --cards 0
+      - if: failure()
+        run: tail -n 40 runs/short_smoke/logs/*.log
+  engine:        # the real vLLM and the real trainer on one tiny model of this kind: do they load it, and do they agree?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env: {SMOKE: "1", SETTLE_DEVICE: cpu, VLLM_CPU_KVCACHE_SPACE: "1", VLLM_CPU_NUM_OF_RESERVED_CPU: "1"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: |
+          pip install -q https://github.com/vllm-project/vllm/releases/download/v0.34.0/vllm-0.34.0+cpu-cp38-abi3-manylinux_2_39_x86_64.whl --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install -q "peft==0.21.*"
+          pip list | grep -iE "^(vllm|torch|transformers|peft|numpy) "
+          python chains/ci/make.py hybrid "$RUNNER_TEMP/tiny"
+          echo "SHORT_MODEL=$RUNNER_TEMP/tiny" >> "$GITHUB_ENV"
+      - run: python stopping/short_train.py --check --out checkpoints/check
+      - run: python stopping/short_check.py replies checkpoints/check/merged
+      - run: python stopping/short_check.py compare checkpoints/check/merged
+  sources:       # are there enough questions? the real sources and the real numbers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: {SMOKE: "1"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - *sandbox
+      - run: pip install -q numpy pandas pyarrow huggingface_hub "math-verify[antlr4_13_2]"
+      - run: |
+          D="$RUNNER_TEMP/sources"; mkdir -p "$D"
+          hf download --repo-type dataset zwhe99/DeepMath-103K --revision 5cf055d1fe3d7a2eb19719ac020211469736ae44 --include "data/*" --local-dir "$D/DeepMath-103K"
+          hf download --repo-type dataset deepmind/code_contests --revision 802411c3010cb00d1b05bad57ca77365a3c699d6 --include "data/*" --local-dir "$D/code_contests"
+          hf download --repo-type dataset GBaker/MedQA-USMLE-4-options --revision 0fb93dd23a7339b6dcd27e241cb9b5eca62d4d18 --local-dir "$D/MedQA-USMLE-4-options"
+          curl -sfL -o "$D/HARP.jsonl.zip" https://raw.githubusercontent.com/aadityasingh/HARP/main/HARP.jsonl.zip
+          mkdir -p Qwen/Qwen3.5-4B        # no weights here
+          export SOURCES="$D"
+          python stopping/short_pools.py prepare
+          python - <<'PY'
+          from stopping import short_pools as p
+          p.s.PLAN.update(dev={"math": 200, "choice": 100, "code": 60}, train={"math": 400, "choice": 250})
+          p.draw()
+          count = lambda name: len(p.c.read_rows(p.s.ROOT / "pool" / f"{name}.jsonl"))
+          assert (count("dev"), count("train")) == (360, 650), (count("dev"), count("train"))
+          PY
