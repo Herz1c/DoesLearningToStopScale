@@ -21,7 +21,7 @@ make.hybrid(WORK / "tiny")
 from stopping import short_common as s  # noqa: E402
 from chains import short as chain  # noqa: E402
 from evaluation import chat  # noqa: E402
-from stopping import settle_common as c, short_bank, short_cap, short_report, short_train  # noqa: E402
+from stopping import settle_common as c, short_bank, short_cap, short_generate, short_report, short_settle, short_train  # noqa: E402
 
 TOK = c.tokenizer_of()
 OPEN, CLOSE = chat.think_ids(TOK)
@@ -77,7 +77,8 @@ def bank_rows():
 
 def test_schedule():
     rows = bank_rows()
-    plans = {arm: short_train.schedule(rows, arm, 0) for arm in s.ARMS}
+    plans = {arm: short_train.schedule(rows, arm, 0) for arm in short_train.SOURCE}
+    assert {*short_train.SOURCE, "F"} == set(s.ARMS)
     assert all(len(p) == s.PLAN["updates"] for p in plans.values())
     order = {arm: [u["target"] for u in p] for arm, p in plans.items()}
     assert order["A"] == order["B"] == order["C"] == order["C2"] == order["E"], "the same questions in the same order"
@@ -105,6 +106,8 @@ def test_losses():
     model.zero_grad()
     ours = short_train.trace_loss(model, ids, start, 1.0)[0]
     assert abs(ours - whole.loss.item()) < 0.05, (ours, whole.loss.item())
+    if theirs:
+        assert any("in_proj_qkv" in n for n in theirs) and any("mlp" in n for n in theirs) and any("q_proj" in n for n in theirs), "a kind of layer is not trained"
     near = [torch.nn.functional.cosine_similarity(theirs[n].flatten().float(), p.grad.flatten().float(), dim=0).item() for n, p in model.named_parameters() if n in theirs and theirs[n].norm() > 0]
     assert near and min(near) > 0.9, min(near)
     model.zero_grad()
@@ -175,8 +178,40 @@ def test_verdict():
 
 def test_shape():
     base = {"q": [{"knows": True, "finished": True, "closes": 1}] * 2}
-    twice = {"q": [{"knows": True, "finished": True, "closes": 2}, {"knows": True, "finished": False, "closes": 0}]}
-    assert short_report.shape(twice, base) == {"unfinished": 50.0, "twice": 50.0, "lenient": -50.0}
+    twice = {"q": [{"knows": True, "finished": True, "closes": 2, "tokens": 9, "thinking_tokens": 5}, {"knows": True, "finished": False, "closes": 0, "tokens": 9, "thinking_tokens": 9}]}
+    assert short_report.shape(twice, base) == {"unfinished": 50.0, "twice": 50.0, "lenient": -50.0, "after": 2}
+
+
+def test_once():
+    """Arm F's reply in two requests: joined, counted whole, with one </think>; what ends without closing or at the limit is not asked again."""
+    from types import SimpleNamespace as N
+    end, asked, stored = s.ends(TOK)[0], [], {}
+    said = {"q0": N(token_ids=[7, 8, CLOSE], finish_reason="stop", stop_reason=CLOSE), "q1": N(token_ids=[7, 8], finish_reason="stop", stop_reason=CLOSE),
+            "q2": N(token_ids=[7, end], finish_reason="stop", stop_reason=end), "q3": N(token_ids=[7] * 9 + [CLOSE], finish_reason="stop", stop_reason=CLOSE),
+            "q4": N(token_ids=[7] * 10, finish_reason="length", stop_reason=None)}
+
+    class Engine:
+        def run(self, jobs, done, label, total):
+            for key, ids, settings in jobs:
+                asked.append((label, key[0], ids, settings))
+                done(key, said[key[0]] if label == "thinking" else N(token_ids=[5, end], finish_reason="stop", stop_reason=end))
+            return 1, 1.0
+    out = WORK / "once" / "F.jsonl"
+    c.claim(out, test=1)
+    a, rows = N(out=out, purpose="test"), [({"id": q}, 0) for q in said]
+    for _ in range(2):          # the second time the thinking comes from the file
+        short_generate.once(a, Engine(), rows, {q: [1, 2] for q in said}, s.sampling("plain", TOK), 10, CLOSE, lambda key, o: stored.__setitem__(key[0], (o.token_ids, o.finish_reason)))
+    whole = ([7, 8, CLOSE, 5, end], "stop")
+    assert stored == {"q0": whole, "q1": whole, "q2": ([7, end], "stop"), "q3": ([7] * 9 + [CLOSE], "length"), "q4": ([7] * 10, "length")}, stored
+    assert [x[1] for x in asked] == ["q0", "q1", "q2", "q3", "q4", "q0", "q1", "q0", "q1"]
+    assert asked[5][2] == [1, 2, 7, 8, CLOSE] and asked[5][3]["max_tokens"] == 7 and asked[5][3]["logit_bias"] == {CLOSE: -100.0} and CLOSE in asked[0][3]["stop_token_ids"] and CLOSE not in asked[5][3]["stop_token_ids"]
+
+
+def test_settle_order():
+    right = {"a": 8, "b": 0, "c": 2, "d": 6, "e": 7, "f": 4, "g": 1}
+    found = short_settle.order(right, 8)
+    assert set(found[:3]) == {"c", "d", "f"} and set(found[3:5]) == {"e", "g"} and set(found[5:]) == {"a", "b"} and found == short_settle.order(right, 8)
+    assert s.PLAN["epochs"] and short_settle.settle_labels.FORM == s.ROOT / "form.json"
 
 
 def test_answers():

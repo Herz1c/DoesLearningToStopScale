@@ -33,6 +33,7 @@ PLAN = {
     "updates": 150, "group": 8, "extra": 2, "kl": 1.0,
     "base_samples": 8, "samples": 4, "cap_samples": 4, "caps": (2048, 4096, 8192, 16384, 32768),
     "min_long": 30, "min_long_math": 15,
+    "settle_questions": 125, "epochs": 3, "boundaries": 40, "code_boundaries": 12,      # arm F; the last three are the paper's
     "math500": 500, "read_tokens": 16, "program_tokens": 2048,      # asked for by the Settle study's functions
 }
 if SMOKE:
@@ -40,10 +41,12 @@ if SMOKE:
         "edges": (400, 900, 1400), "late": 900, "cap_test": 2500, "caps_train": (1500, 2400), "dev": {"math": 12, "choice": 8, "code": 6},
         "train": {"math": 16, "choice": 8}, "own": 4, "concise": 2, "pick": 2, "reliable": 3, "min_matched": 2, "updates": 3, "group": 2, "extra": 1,
         "base_samples": 4, "samples": 2, "cap_samples": 2, "caps": (300, 600, 1200), "min_long": 2, "min_long_math": 1, "math500": 16,
+        "settle_questions": 3, "epochs": 1,
     })
 BANDS = ("<2k", "2-8k", "8-32k", "32-100k")
 LONG = BANDS[2:]
-ARMS = ("A", "B", "C", "C2", "D", "E")
+ARMS = ("A", "B", "C", "C2", "D", "E", "F")       # F: stopping/short_settle.py, the others stopping/short_train.py
+LINEAR = ["in_proj_qkv", "out_proj"]            # of the linear attention in 24 of the 32 layers: what q, k, v and o_proj are in the other 8
 ROOT, CKPT = c.ROOT, c.CKPT
 SETTINGS = ROOT / "settings.json"
 

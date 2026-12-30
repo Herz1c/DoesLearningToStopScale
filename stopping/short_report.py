@@ -1,7 +1,7 @@
 """The two reports (SHORT_CHAINS.md). Processor only.
 
     python stopping/short_report.py measure     # <root>/measure.md, dev.tags.json and settings.json, by rules written down before
-    python stopping/short_report.py first       # <root>/first.md and first.json: the six arms against the base, the fixed limits and the brief prompt
+    python stopping/short_report.py first       # <root>/first.md and first.json: the seven arms against the base, the fixed limits and the brief prompt
 """
 
 import argparse
@@ -118,10 +118,11 @@ def versus(arm, base, ids, draws=DRAWS):
 
 
 def shape(table, base):
-    """How the replies end, %: unfinished, thinking closed more than once; and the change of accuracy when a second </think> is no fault."""
+    """How the replies end, %: unfinished, thinking closed more than once; and the change of accuracy when a second </think> is no fault.
+    after: mean tokens after the first </think>, where a model that stops early may go on thinking."""
     rows, right = [r for t in table.values() for r in t], lambda t: float(np.mean([np.mean([r["knows"] and r["finished"] for r in t[q]]) for q in sorted(base)]))
     return {"unfinished": round(100 * float(np.mean([not r["finished"] for r in rows])), 1), "twice": round(100 * float(np.mean([r["closes"] > 1 for r in rows])), 1),
-            "lenient": round(100 * (right(table) - right(base)), 2)}
+            "lenient": round(100 * (right(table) - right(base)), 2), "after": round(float(np.mean([r["tokens"] - r["thinking_tokens"] for r in rows])))}
 
 
 def capped(base, cuts, cap, count):
@@ -181,7 +182,7 @@ def first():
     shapes = {name: shape(table, base) for name, table in {"base": base, **arms}.items()}
     verdict = {a: goes_on(result[a], result["brief prompt"]) if parts["long"] else "too few long questions" for a in s.ARMS}
     passed = sorted((a for a in s.ARMS if verdict[a] == "goes on"), key=lambda a: -result[a]["lead"])
-    chosen, pairs = passed[:2], {"B - A": ("B", "A"), "E - B": ("E", "B"), "C - B": ("C", "B"), "D - C2": ("D", "C2")}
+    chosen, pairs = passed[:2], {"B - A": ("B", "A"), "E - B": ("E", "B"), "C - B": ("C", "B"), "D - C2": ("D", "C2"), "F - B": ("F", "B")}
     contrast = {name: {g: versus(arms[x], arms[y], parts[g]) for g in ("all", "long", "long math")} for name, (x, y) in pairs.items()}
     marks = [t for t in (2048, 4096, 8192, 16384, 32768, 65536) if t < s.PLAN["cap_test"]] + [s.PLAN["cap_test"]]
     done = lambda table, group, t: 100 * float(np.mean([np.mean([r["correct"] and r["tokens"] <= t for r in table[q]]) for q in group]))  # noqa: E731
@@ -199,8 +200,8 @@ def first():
                      + (f"{math['accuracy'][0]:+.1f} | " if math else "- | ") + f"{result[a].get('lead', 0):+.1f} | {verdict[a]} |")
     lines += ["", "## Arm against arm", "", "| | " + " | ".join(("all", "long", "long math")) + " |", "| --- | ---: | ---: | ---: |"]
     lines += [f"| {name} | " + " | ".join(cell(x) for x in row.values()) + " |" for name, row in contrast.items()]
-    lines += ["", "## How the replies end", "", "| | not finished | second </think> | accuracy if a second </think> were no fault |", "| --- | ---: | ---: | ---: |"]
-    lines += [f"| {name} | {x['unfinished']:.1f}% | {x['twice']:.1f}% | {x['lenient']:+.1f} |" for name, x in shapes.items()]
+    lines += ["", "## How the replies end", "", "| | not finished | second </think> | accuracy if a second </think> were no fault | tokens after the first </think> |", "| --- | ---: | ---: | ---: | ---: |"]
+    lines += [f"| {name} | {x['unfinished']:.1f}% | {x['twice']:.1f}% | {x['lenient']:+.1f} | {x['after']} |" for name, x in shapes.items()]
     for g, table in curve.items():
         lines += ["", f"## Right and finished within so many tokens, %: {g}", "", "| | " + " | ".join(f"{t:,}" for t in marks) + " |", "| --- |" + " ---: |" * len(marks)]
         lines += [f"| {name} | " + " | ".join(f"{x:.1f}" for x in row) + " |" for name, row in table.items()]

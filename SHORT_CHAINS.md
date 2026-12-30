@@ -8,7 +8,7 @@ This is a study of its own. The Settle study (`PREREGISTRATION.md`, Qwen3-4B) is
 
 One recipe should shorten reasoning on tasks that need 1,000 tokens and on tasks that need 100,000, trained on replies that fit into a normal training length. Which simple way of making the training replies still holds on questions far longer than those it was trained on?
 
-This round is a **screening**: one model (Qwen3.5-4B, revision `851bf6e8`), one training seed, six arms. It says which one or two ways deserve three seeds and larger models. It is not evidence that a method works.
+This round is a **screening**: one model (Qwen3.5-4B, revision `851bf6e8`), one training seed, seven arms. It says which one or two ways deserve three seeds and larger models. It is not evidence that a method works.
 
 ## Stage 1, `measure`: how long does the base think
 
@@ -23,7 +23,7 @@ Decided by rule, not by looking:
 
 Before that: the engine (vLLM) and the trainer (Transformers) have to give the same log-probabilities, for the base and for a merged checkpoint. More than 0.10 nats a token apart on average stops everything.
 
-## Stage 2, `first`: six arms
+## Stage 2, `first`: seven arms
 
 650 other new questions (400 mathematics, 250 multiple choice). The base answers each 8 times, and 4 times with a sentence that asks for brevity, within the training length. Programming is not trained on. It is kept as an unseen domain for the arms that go on.
 
@@ -35,15 +35,22 @@ Before that: the engine (vLLM) and the trainer (Transformers) have to give the s
 | C2 | as C | the same, and on 2 further questions an update without a reliable answer |
 | D | as B, but only questions right in at least 7 of 8 replies | as C2, on the same further questions |
 | E | its shortest right reply written under the request for brevity, learned without that request | - |
+| F | where its own answer no longer changes: when to stop, not what to write (Settle, [2609.38997](https://arxiv.org/abs/2609.38997)) | KL to the base at every other token |
 
 - A, B and E choose among **four** replies each, from the **same questions**: those with a right reply among the four ordinary and among the four brief ones. Four of one kind and eight of the other would favour one arm.
 - A question gives a target only if **all eight** ordinary replies ended inside the training length. Otherwise the limit would pick the short replies, and even arm A would teach shortness. The price: the targets come from questions the model finds short. That is the point of the test on long ones.
 - Fewer than 100 such questions: the experiment stops there.
-- 150 updates of 8 questions, equal for all arms; the same questions in the same order for A, B, C, C2 and E. Loss: mean over the tokens of a reply, then over replies. KL(base || model), weight 1. LoRA rank 16, alpha 32, on attention and MLP projections; AdamW 1e-4.
+- 150 updates of 8 questions, equal for the arms A to E; the same questions in the same order for A, B, C, C2 and E. Loss: mean over the tokens of a reply, then over replies. KL(base || model), weight 1. LoRA rank 16, alpha 32, on attention and MLP projections; AdamW 1e-4. In this family only 8 of 32 layers have ordinary attention; in the other 24 the adapter sits on the corresponding projections of the linear attention.
+
+**Arm F** was added on 2026-12-30, before anything of this study was run, and after the Settle study's replication on Qwen3-4B was known: 39.9% fewer tokens, as published, but −10.2 points by our count, 8.9 of them right answers that closed their thinking twice. The published settings are kept: stop weight 0.10, KL weight 0.20, LoRA rank 32, alpha 64, AdamW 3e-4, 375 updates, three passes over 1,000 chains. So F differs from the other arms in more than its idea, and is compared as a whole method.
+
+- Its chains are the same ordinary replies, all 8 of 125 questions, those right in 25-75% of the replies first. Chains cut by the training length are among them, as in the paper. An answer is forced at up to 40 places of each; a place says "stop" if that answer and all later ones equal the last. Whether it is right plays no part.
+- **One `</think>` a reply.** Once F has closed its thinking, a second `</think>` is forbidden while it writes. That is part of the method here, not of the paper. It removes the mark, not the thinking: what F still works out inside its answer counts as tokens, and the mean length after the first `</think>` is printed for every arm.
+- Two technical differences: the chains were sampled with top-p 0.95 and top-k 20 instead of top-p 1.0, and with a presence penalty (if stage 1 chooses it) the count starts anew after `</think>`.
 
 **Test.** The 300 mathematics and choice questions of stage 1. Eight fresh replies of the base, four of each arm, four of the base under the brief request; limit 100,000. As a further comparison the base's own replies are cut after 2k, 4k, 8k, 16k and 32k tokens and made to answer.
 
-**What is reported**, whatever comes out: tokens saved and change of accuracy, paired by question with 95% bootstrap intervals, for all questions, each band, mathematics and choice apart, long mathematics, and questions the base solved only after 8,192 tokens; right answers within each budget from 2k to 100k; the pairs B-A (does choosing short replies matter), E-B (does the brief request do better than selection), C-B (does KL protect), D-C2 (does it help to shorten only what is reliable).
+**What is reported**, whatever comes out: tokens saved and change of accuracy, paired by question with 95% bootstrap intervals, for all questions, each band, mathematics and choice apart, long mathematics, and questions the base solved only after 8,192 tokens; right answers within each budget from 2k to 100k; the pairs B-A (does choosing short replies matter), E-B (does the brief request do better than selection), C-B (does KL protect), D-C2 (does it help to shorten only what is reliable), F-B (learning when to stop against learning from short replies).
 
 A reply that does not end within the limit counts as wrong, with the tokens it used. So does one that closes its thinking more than once: what follows the first `</think>` is what a user is shown. Because that rule can decide a comparison by itself, the share of such replies and the accuracy without the rule are printed for every arm. The rule for going on uses the strict count.
 
@@ -58,13 +65,13 @@ At most two arms, those furthest above the fixed limits, that on questions beyon
 
 At least 30 such questions are needed, 15 of them mathematics. If no arm passes, that is the result, and no rule is loosened afterwards.
 
-These intervals are too wide to show that nothing was lost: about 100 long questions with four replies give roughly ±6 points. "Goes on" means worth a proper test, nothing more. The tables of all six arms are published either way.
+These intervals are too wide to show that nothing was lost: about 100 long questions with four replies give roughly ±6 points. "Goes on" means worth a proper test, nothing more. The tables of all seven arms are published either way.
 
 **Not in this round:** how strongly the learned change is applied (scaling the adapter), a second seed, programming, other models. They follow for the arms that go on.
 
 ## What we expect
 
-Written down to be held against us. A saves next to nothing. B saves 10-25% on short questions and less on long ones. E saves most and loses most on long questions. C keeps accuracy better than B and saves a little less. D and C2 come out close. The likeliest disappointment is that no arm beats a fixed limit on long questions.
+Written down to be held against us. A saves next to nothing. B saves 10-25% on short questions and less on long ones. E saves most and loses most on long questions. C keeps accuracy better than B and saves a little less. D and C2 come out close. F saves most on long questions, 25-40%, and loses 2-5 points there. The likeliest disappointment is that no arm beats a fixed limit on long questions.
 
 ## Running it
 
@@ -79,4 +86,4 @@ python chains/short.py measure --cards 0
 python chains/short.py first --cards 0,1
 ```
 
-`data/`, `bench/` and `bench_reference/` are those of the Settle study. Results: `runs/short/measure.md`, `runs/short/bank.md`, `runs/short/first.md`. Estimated at 4 and 16 card hours; the first stage measures the real speed.
+`data/`, `bench/` and `bench_reference/` are those of the Settle study. Results: `runs/short/measure.md`, `runs/short/bank.md`, `runs/short/first.md`. Estimated at 4 and 19 card hours; the first stage measures the real speed.

@@ -7,7 +7,7 @@ An update is 8 target questions: the mean over them of the cross-entropy a token
 D add the mean over the update's "keep" replies of KL(base || model) a token; those are ordinary replies of the base. Means over tokens
 first, over questions then: a short reply weighs as much as a long one. Arms with the same question list meet the same questions in the same order.
 
-LoRA r 16, alpha 32 on the attention and MLP projections, as in every earlier study of this project; AdamW 1e-4, warm-up over 5% of the
+LoRA r 16, alpha 32 on the attention and MLP projections (those of the linear attention too), as in every earlier study of this project; AdamW 1e-4, warm-up over 5% of the
 updates, cosine to zero, clip 1.0. State saved every 25 updates with the optimizer's; a restart goes on from there. One sequence a pass, never
 packed: packing is broken for linear attention.
 """
@@ -33,7 +33,7 @@ RANK, ALPHA, LR, CLIP = 16, 32, 1e-4, 1.0
 SAVE_EVERY = 1 if c.SMOKE else 25
 SOURCE = {"A": "A", "B": "B", "C": "B", "C2": "B", "D": "B", "E": "E"}       # whose target the arm learns
 KEEPS = {"C": False, "C2": True, "D": True}                                 # with KL; True: also on questions without a reliable answer
-base_train.RANK, base_train.ALPHA, base_train.TARGETS = RANK, ALPHA, TARGETS
+base_train.RANK, base_train.ALPHA, base_train.TARGETS = RANK, ALPHA, TARGETS + s.LINEAR
 
 
 def turns(ids, rng):
@@ -178,7 +178,7 @@ def check(out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--arm", choices=s.ARMS)
+    parser.add_argument("--arm", choices=tuple(SOURCE))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--check", action="store_true")

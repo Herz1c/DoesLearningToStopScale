@@ -39,8 +39,14 @@ class Engine:
                      + f" ({rng.randrange(1000)})" + rng.choice((".\n\n", ". But then ", ". ")) for _ in range(int(size))]
             out = ("" if text.endswith("<think>\n") else "<think>\n") + "".join(parts) + "done.\n</think>\n\n" + answer + "<|im_end|>"
         ids = self.tokenizer.encode(out, add_special_tokens=False)
+        bias, reason = params.logit_bias or {}, None
+        ids = [t for t, b in bias.items() if b > 0] or [t for t in ids if t not in bias]
+        for k, t in enumerate(ids):
+            if t in (params.stop_token_ids or ()):
+                ids, reason = ids[:k + 1], t
+                break
         room = min(params.max_tokens, self.longest - len(prompt))
-        reply = SimpleNamespace(token_ids=ids[:room], text=self.tokenizer.decode(ids[:room], skip_special_tokens=True), finish_reason="stop" if len(ids) <= room else "length")
+        reply = SimpleNamespace(token_ids=ids[:room], text=self.tokenizer.decode(ids[:room], skip_special_tokens=True), finish_reason="stop" if len(ids) <= room else "length", stop_reason=reason if len(ids) <= room else None)
         if params.logprobs is not None:
             reply.logprobs = [{t: SimpleNamespace(logprob=-1.0)} for t in reply.token_ids]
         return SimpleNamespace(request_id=number, finished=True, outputs=[reply], prompt_token_ids=prompt, num_cached_tokens=0)

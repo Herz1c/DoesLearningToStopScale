@@ -31,6 +31,20 @@ def replies(model):
         rows.append({"prompt": prompts[key], "ids": ids, "logprobs": [place[t].logprob for t, place in zip(ids, output.logprobs)]})
     engine.run([(k, p, {"temperature": 1.0, "max_tokens": 1024, "seed": k, "logprobs": 0, "stop_token_ids": s.ends(tokenizer)}) for k, p in enumerate(prompts)], done, "check", len(prompts))
     c.write_rows(place_of(model), rows)
+    one_close(engine, prompts[0], chat.think_ids(tokenizer)[1])
+
+
+def one_close(engine, prompt, close):
+    """What arm F's replies rest on (short_generate.py --once): a request ends at </think> and says so, and a forbidden token does not come."""
+    from stopping.short_generate import first_part
+    found = {}
+    engine.run([("stop", prompt, {"temperature": 1.0, "max_tokens": 8, "seed": 0, "stop_token_ids": [close], "logit_bias": {close: 100.0}}),
+                ("free", prompt, {"temperature": 0.0, "max_tokens": 8})], found.__setitem__, "one close", 2)
+    usual = list(found["free"].token_ids)[0]
+    engine.run([("banned", prompt, {"temperature": 0.0, "max_tokens": 8, "logit_bias": {usual: -100.0}})], found.__setitem__, "one close", 1)
+    if first_part(found["stop"], close) != ([close], True) or usual in found["banned"].token_ids:
+        raise SystemExit(f"the engine does not stop at </think> or does not forbid a token: {first_part(found['stop'], close)}, {usual}, {list(found['banned'].token_ids)}")
+    print("one </think>: the engine stops at it and can forbid it", flush=True)
 
 
 def place_of(model):

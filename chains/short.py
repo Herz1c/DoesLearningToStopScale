@@ -5,7 +5,7 @@
     python stopping/short_test.py                       # on the GPU machine
     SMOKE=1 python chains/short.py all --cards 0        # everything in small; both are needed before a real stage starts
     python chains/short.py measure --cards 0            # how long the base thinks -> runs/short/measure.md
-    python chains/short.py first --cards 0,1            # the six arms -> runs/short/first.md
+    python chains/short.py first --cards 0,1            # the seven arms -> runs/short/first.md
 
 Needs SOURCES (the question sources), SETTLE_RUN (runs/settle of the Settle study) and that study's data/, bench/ and bench_reference/.
 Work in a clone of its own: never in the folder the Settle study runs from.
@@ -60,9 +60,16 @@ def jobs():
     replies("first", "base", "measured", 2.0, "first/base.jsonl", "dev.jsonl", p["base_samples"], "test", "chosen", "first", *learn)
     replies("first", "brief", "measured", 0.8, "first/brief.jsonl", "dev.jsonl", p["samples"], "test", "chosen", "first", *learn, "--concise")
     add("first", "cap", "card", "base", 0.5, "short_cap")
+    add("first", "settle.pick", "cpu", "bank", 0.01, "short_settle", "pick")
+    add("first", "settle.read", "card", "settle.pick", 0.8, "short_settle", "read")
+    add("first", "settle.label", "cpu", "settle.read", 0.1, "short_settle", "label")
     for arm in s.ARMS:
-        add("first", f"train.{arm}", "card", "bank", 0.5 if arm in "ABE" else 1.2, "short_train", "--arm", arm, "--out", s.CKPT / arm, "--seed", 0)
-        replies("first", arm, f"train.{arm}", 0.7, f"first/{arm}.jsonl", "dev.jsonl", p["samples"], "test", "chosen", "first", *learn, "--model", s.CKPT / arm / "merged")
+        if arm == "F":
+            add("first", "train.F", "card", "settle.label", 1.5, "short_settle", "train", "--out", s.CKPT / arm)
+        else:
+            add("first", f"train.{arm}", "card", "bank", 0.5 if arm in "ABE" else 1.2, "short_train", "--arm", arm, "--out", s.CKPT / arm, "--seed", 0)
+        replies("first", arm, f"train.{arm}", 0.7, f"first/{arm}.jsonl", "dev.jsonl", p["samples"], "test", "chosen", "first", *learn, "--model", s.CKPT / arm / "merged",
+                *(("--once",) if arm == "F" else ()))
     add("first", "compared", "cpu", "base.grades brief.grades cap " + " ".join(f"{a}.grades" for a in s.ARMS), 0.01, "short_report", "first")
     return listed
 
@@ -74,7 +81,9 @@ def results(job):
         return [out]
     if script == "short_grade":
         return [Path(at["--replies"][:-len(".jsonl")] + ".grades.jsonl")]
-    if script == "short_train":
+    if script == "short_settle" and job.command[1] != "train":
+        return {"pick": [r / "bank" / "settle" / "questions.jsonl", r / "form.json"], "read": [r / "bank" / "settle" / "reads.jsonl"], "label": [r / "bank" / "settle" / "labels.jsonl"]}[job.command[1]]
+    if script in ("short_train", "short_settle"):
         return sorted((out / "merged").glob("*")) + [out / "done.json"]
     return {"short_pools": [r / "math500.jsonl", r / "avoid_aime.jsonl"] if job.command[1:] == ["prepare"] else [r / "pool" / f"{n}.jsonl" for n in ("against", "dev", "train")],
             "short_check": [r / "check.json"] if "compare" in job.command else [r / "check" / f"{n}.jsonl" for n in ("base", "merged")],
@@ -100,7 +109,7 @@ for name, value in {"jobs": jobs, "STAGES": STAGES, "ONLINE": ONLINE, "results":
                     "SILENT": {"card": 2 * 60 * 60},            # near the end only replies of 100,000 tokens are left, and none may end for long
                     "RECEIPTS": {"short_tests.json": ("python stopping/short_test.py", True), "short_smoke.json": ("SMOKE=1 python chains/short.py all --cards 0", False)}}.items():
     setattr(runner, name, value)
-runner.Runner.DRILL = {"base": lambda: len(c.read_rows(s.ROOT / "first" / "base.jsonl")) >= 3, "train.B": lambda: (s.CKPT / "B" / "state.pt").exists()}
+runner.Runner.DRILL = {"base": lambda: len(c.read_rows(s.ROOT / "first" / "base.jsonl")) >= 3, "train.F": lambda: (s.CKPT / "F" / "state.pt").exists()}
 
 
 def main():
