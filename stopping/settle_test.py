@@ -971,6 +971,40 @@ def test_ends():
     shutil.rmtree(c.ROOT / "done")
 
 
+def test_registered():
+    """The lists count as public only in a commit that the server has, on whatever branch is checked out."""
+    import subprocess
+    here, folder = os.getcwd(), WORK / "git"
+    git = lambda *words: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *words], check=True, capture_output=True, cwd=folder)  # noqa: E731
+    subprocess.run(["git", "init", "-q", "--bare", str(WORK / "server.git")], check=True)
+    folder.mkdir()
+    git("init", "-q", "-b", "settle-study")
+    git("remote", "add", "origin", str(WORK / "server.git"))
+    note = folder / "PREREGISTRATION.md"
+    note.write_text("nothing yet\n")
+    git("add", "."), git("commit", "-qm", "1"), git("push", "-q", "-u", "origin", "settle-study")
+    for kind in ("train", "test"):
+        c.write_rows(c.ROOT / "lists" / f"{kind}.jsonl", [{"id": kind}])
+    lists = {k: c.digest(c.ROOT / "lists" / f"{k}.jsonl") for k in ("train", "test")}
+    c.write_rows(c.ROOT / "disjoint.test.json", [{"list": lists["test"], "train": lists["train"], "absent": []}])
+    os.chdir(folder)
+    try:
+        assert "add the SHA-256" in refuses(settle_report.registered)
+        git("switch", "-q", "-c", "someone/lists")
+        note.write_text(f"- train: {lists['train']}\n- test: {lists['test']}\n")
+        git("commit", "-qam", "2")
+        assert "upstream" in refuses(settle_report.registered), "not pushed at all"
+        git("push", "-q", "-u", "origin", "someone/lists")
+        assert settle_report.registered()["lists"] == lists
+        (c.ROOT / "registered.json").unlink()
+        (WORK / "server.git").rename(WORK / "away.git")
+        assert "could not be asked" in refuses(settle_report.registered)
+    finally:
+        os.chdir(here)
+        shutil.rmtree(c.ROOT / "lists")
+        (c.ROOT / "disjoint.test.json").unlink()
+
+
 # ---- the whole chain with a stand-in engine --------------------------------------------------------------------
 
 class FakeStream:

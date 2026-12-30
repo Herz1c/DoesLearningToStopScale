@@ -693,8 +693,10 @@ def main():
     lock = (c.ROOT / ".lock").open("w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    except BlockingIOError:
         raise SystemExit("this study is already running here")
+    except OSError as error:            # some cluster file systems have no locks at all
+        stamp(f"NOTE: {c.ROOT} cannot be locked ({error}): take care that this study is started only once")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
     attempt()
     changed = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True).stdout.strip()
