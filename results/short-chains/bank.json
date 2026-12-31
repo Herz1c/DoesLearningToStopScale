@@ -1,0 +1,26 @@
+{
+ "questions": 650,
+ "inside": {
+  "choice": 246,
+  "math": 71
+ },
+ "matched": {
+  "choice": 216,
+  "math": 70
+ },
+ "reliable": {
+  "choice": 101,
+  "math": 70
+ },
+ "length_against_A": {
+  "A": 1.0,
+  "B": 0.785,
+  "E": 0.507
+ },
+ "median_tokens": {
+  "A": 4916.5,
+  "B": 3792.0,
+  "E": 2093.5
+ },
+ "limit": 16384
+}

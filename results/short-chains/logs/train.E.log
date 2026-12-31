@@ -1,0 +1,38 @@
+Loading weights:   0%|          | 0/426 [00:00<?, ?it/s]Loading weights: 100%|██████████| 426/426 [00:00<00:00, 18274.71it/s]
+150 updates, 27.9 M trained weights
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+update 1/150  cross-entropy 0.4320  KL 0.00000  0 min, ~14 left, 4437 tokens/s
+update 6/150  cross-entropy 0.4456  KL 0.00000  0 min, ~11 left, 4893 tokens/s
+update 11/150  cross-entropy 0.4163  KL 0.00000  1 min, ~10 left, 4962 tokens/s
+update 16/150  cross-entropy 0.3959  KL 0.00000  1 min, ~10 left, 5072 tokens/s
+update 21/150  cross-entropy 0.5698  KL 0.00000  2 min, ~10 left, 5171 tokens/s
+update 26/150  cross-entropy 0.4783  KL 0.00000  2 min, ~9 left, 5126 tokens/s
+update 31/150  cross-entropy 0.4983  KL 0.00000  2 min, ~9 left, 5153 tokens/s
+update 36/150  cross-entropy 0.5249  KL 0.00000  3 min, ~9 left, 5154 tokens/s
+update 41/150  cross-entropy 0.4630  KL 0.00000  3 min, ~8 left, 5317 tokens/s
+update 46/150  cross-entropy 0.5092  KL 0.00000  3 min, ~7 left, 5406 tokens/s
+update 51/150  cross-entropy 0.3752  KL 0.00000  4 min, ~7 left, 5482 tokens/s
+update 56/150  cross-entropy 0.4601  KL 0.00000  4 min, ~6 left, 5565 tokens/s
+update 61/150  cross-entropy 0.4447  KL 0.00000  4 min, ~6 left, 5647 tokens/s
+update 66/150  cross-entropy 0.3457  KL 0.00000  4 min, ~6 left, 5707 tokens/s
+update 71/150  cross-entropy 0.4627  KL 0.00000  5 min, ~5 left, 5771 tokens/s
+update 76/150  cross-entropy 0.3257  KL 0.00000  5 min, ~5 left, 5788 tokens/s
+update 81/150  cross-entropy 0.4301  KL 0.00000  5 min, ~5 left, 5844 tokens/s
+update 86/150  cross-entropy 0.4165  KL 0.00000  6 min, ~4 left, 5879 tokens/s
+update 91/150  cross-entropy 0.3006  KL 0.00000  6 min, ~4 left, 5916 tokens/s
+update 96/150  cross-entropy 0.4351  KL 0.00000  6 min, ~3 left, 5938 tokens/s
+update 101/150  cross-entropy 0.3722  KL 0.00000  6 min, ~3 left, 5951 tokens/s
+update 106/150  cross-entropy 0.2636  KL 0.00000  7 min, ~3 left, 5991 tokens/s
+update 111/150  cross-entropy 0.3537  KL 0.00000  7 min, ~3 left, 6014 tokens/s
+update 116/150  cross-entropy 0.3949  KL 0.00000  7 min, ~2 left, 6035 tokens/s
+update 121/150  cross-entropy 0.3598  KL 0.00000  8 min, ~2 left, 6063 tokens/s
+update 126/150  cross-entropy 0.3373  KL 0.00000  8 min, ~2 left, 6073 tokens/s
+update 131/150  cross-entropy 0.2757  KL 0.00000  8 min, ~1 left, 6091 tokens/s
+update 136/150  cross-entropy 0.2887  KL 0.00000  9 min, ~1 left, 6107 tokens/s
+update 141/150  cross-entropy 0.2913  KL 0.00000  9 min, ~1 left, 6130 tokens/s
+update 146/150  cross-entropy 0.2842  KL 0.00000  9 min, ~0 left, 6137 tokens/s
+update 150/150  cross-entropy 0.3281  KL 0.00000  9 min, ~0 left, 6145 tokens/s
+<ENV>/peft/utils/save_and_load.py:307: UserWarning: Could not find a config file in Qwen/Qwen3.5-4B - will assume that the vocabulary was not modified.
+  warnings.warn(
+merged against adapter, cross-entropy of 4 replies: at most 0.0007 apart
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]Writing model shards: 100%|██████████| 1/1 [00:10<00:00, 10.29s/it]Writing model shards: 100%|██████████| 1/1 [00:10<00:00, 10.29s/it]

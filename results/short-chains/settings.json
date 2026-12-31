@@ -1,0 +1,13 @@
+{
+ "sampling": "plain",
+ "cap_train": 16384,
+ "long_questions": 192,
+ "capped": {
+  "plain": 0.04583333333333333,
+  "penalty": 0.011111111111111112
+ },
+ "inside": {
+  "8192": 0.28,
+  "16384": 0.44
+ }
+}

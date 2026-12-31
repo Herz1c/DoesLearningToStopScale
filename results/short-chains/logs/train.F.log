@@ -1,0 +1,84 @@
+Loading weights:   0%|          | 0/426 [00:00<?, ?it/s]Loading weights: 100%|██████████| 426/426 [00:00<00:00, 20341.92it/s]
+1000 chains, 34619 boundaries, 31198 of them stop; 375 updates
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+update 1/375  loss 58.452  p(</think>) at stop 0.000, at go on 0.0000  KL per token 0.00000  0 min, ~72 left, 5503 tokens/s
+update 6/375  loss 56.802  p(</think>) at stop 0.001, at go on 0.0000  KL per token 0.00104  1 min, ~79 left, 6342 tokens/s
+update 11/375  loss 24.753  p(</think>) at stop 0.346, at go on 0.0003  KL per token 0.00616  2 min, ~75 left, 6371 tokens/s
+update 16/375  loss 23.875  p(</think>) at stop 0.233, at go on 0.0044  KL per token 0.00360  3 min, ~75 left, 6382 tokens/s
+update 21/375  loss 14.337  p(</think>) at stop 0.242, at go on 0.0907  KL per token 0.00289  4 min, ~74 left, 6404 tokens/s
+update 26/375  loss 14.636  p(</think>) at stop 0.213, at go on 0.0509  KL per token 0.00192  5 min, ~73 left, 6406 tokens/s
+update 31/375  loss 14.175  p(</think>) at stop 0.422, at go on 0.2511  KL per token 0.00417  6 min, ~72 left, 6402 tokens/s
+update 36/375  loss 14.231  p(</think>) at stop 0.292, at go on 0.0392  KL per token 0.00312  8 min, ~71 left, 6402 tokens/s
+update 41/375  loss 10.095  p(</think>) at stop 0.415, at go on 0.0231  KL per token 0.00250  9 min, ~70 left, 6393 tokens/s
+update 46/375  loss 8.761  p(</think>) at stop 0.609, at go on 0.1316  KL per token 0.00344  10 min, ~69 left, 6389 tokens/s
+update 51/375  loss 11.503  p(</think>) at stop 0.240, at go on 0.0438  KL per token 0.00123  11 min, ~67 left, 6384 tokens/s
+update 56/375  loss 7.170  p(</think>) at stop 0.670, at go on 0.2126  KL per token 0.00326  12 min, ~66 left, 6373 tokens/s
+update 61/375  loss 12.103  p(</think>) at stop 0.423, at go on 0.0817  KL per token 0.00338  12 min, ~64 left, 6359 tokens/s
+update 66/375  loss 11.574  p(</think>) at stop 0.292, at go on 0.1544  KL per token 0.00179  13 min, ~63 left, 6354 tokens/s
+update 71/375  loss 11.586  p(</think>) at stop 0.394, at go on 0.0361  KL per token 0.00240  15 min, ~62 left, 6359 tokens/s
+update 76/375  loss 10.052  p(</think>) at stop 0.547, at go on 0.1859  KL per token 0.00315  15 min, ~61 left, 6342 tokens/s
+update 81/375  loss 10.194  p(</think>) at stop 0.416, at go on 0.1093  KL per token 0.00223  16 min, ~60 left, 6333 tokens/s
+update 86/375  loss 11.899  p(</think>) at stop 0.399, at go on 0.0330  KL per token 0.00272  17 min, ~59 left, 6332 tokens/s
+update 91/375  loss 8.801  p(</think>) at stop 0.422, at go on 0.0452  KL per token 0.00211  19 min, ~58 left, 6337 tokens/s
+update 96/375  loss 9.552  p(</think>) at stop 0.598, at go on 0.0818  KL per token 0.00353  20 min, ~57 left, 6335 tokens/s
+update 101/375  loss 9.132  p(</think>) at stop 0.334, at go on 0.0409  KL per token 0.00147  21 min, ~56 left, 6341 tokens/s
+update 106/375  loss 11.569  p(</think>) at stop 0.392, at go on 0.0768  KL per token 0.00269  22 min, ~55 left, 6339 tokens/s
+update 111/375  loss 13.447  p(</think>) at stop 0.281, at go on 0.0482  KL per token 0.00234  23 min, ~55 left, 6344 tokens/s
+update 116/375  loss 8.562  p(</think>) at stop 0.362, at go on 0.0792  KL per token 0.00174  24 min, ~54 left, 6344 tokens/s
+update 121/375  loss 8.672  p(</think>) at stop 0.444, at go on 0.1240  KL per token 0.00195  25 min, ~53 left, 6348 tokens/s
+update 126/375  loss 15.696  p(</think>) at stop 0.296, at go on 0.0370  KL per token 0.00326  26 min, ~52 left, 6350 tokens/s
+update 131/375  loss 9.712  p(</think>) at stop 0.358, at go on 0.0466  KL per token 0.00212  27 min, ~51 left, 6363 tokens/s
+update 136/375  loss 7.581  p(</think>) at stop 0.563, at go on 0.0986  KL per token 0.00237  28 min, ~50 left, 6376 tokens/s
+update 141/375  loss 7.189  p(</think>) at stop 0.412, at go on 0.0175  KL per token 0.00185  29 min, ~49 left, 6388 tokens/s
+update 146/375  loss 9.240  p(</think>) at stop 0.576, at go on 0.0261  KL per token 0.00343  30 min, ~47 left, 6399 tokens/s
+update 151/375  loss 11.127  p(</think>) at stop 0.256, at go on 0.0892  KL per token 0.00147  31 min, ~46 left, 6408 tokens/s
+update 156/375  loss 7.886  p(</think>) at stop 0.712, at go on 0.1648  KL per token 0.00448  32 min, ~45 left, 6417 tokens/s
+update 161/375  loss 9.707  p(</think>) at stop 0.345, at go on 0.0940  KL per token 0.00178  33 min, ~44 left, 6427 tokens/s
+update 166/375  loss 10.720  p(</think>) at stop 0.278, at go on 0.0512  KL per token 0.00143  34 min, ~43 left, 6436 tokens/s
+update 171/375  loss 9.898  p(</think>) at stop 0.418, at go on 0.1826  KL per token 0.00200  35 min, ~42 left, 6445 tokens/s
+update 176/375  loss 8.903  p(</think>) at stop 0.321, at go on 0.0183  KL per token 0.00198  36 min, ~41 left, 6453 tokens/s
+update 181/375  loss 5.678  p(</think>) at stop 0.422, at go on 0.0284  KL per token 0.00110  37 min, ~40 left, 6460 tokens/s
+update 186/375  loss 6.419  p(</think>) at stop 0.566, at go on 0.0294  KL per token 0.00163  38 min, ~39 left, 6467 tokens/s
+update 191/375  loss 8.458  p(</think>) at stop 0.420, at go on 0.0705  KL per token 0.00189  39 min, ~38 left, 6473 tokens/s
+update 196/375  loss 9.031  p(</think>) at stop 0.450, at go on 0.0754  KL per token 0.00210  40 min, ~37 left, 6480 tokens/s
+update 201/375  loss 7.321  p(</think>) at stop 0.416, at go on 0.0105  KL per token 0.00130  41 min, ~36 left, 6485 tokens/s
+update 206/375  loss 8.137  p(</think>) at stop 0.501, at go on 0.0393  KL per token 0.00219  42 min, ~34 left, 6490 tokens/s
+update 211/375  loss 5.605  p(</think>) at stop 0.584, at go on 0.0266  KL per token 0.00132  43 min, ~33 left, 6495 tokens/s
+update 216/375  loss 6.099  p(</think>) at stop 0.585, at go on 0.0782  KL per token 0.00131  44 min, ~32 left, 6501 tokens/s
+update 221/375  loss 7.388  p(</think>) at stop 0.493, at go on 0.1013  KL per token 0.00176  45 min, ~31 left, 6506 tokens/s
+update 226/375  loss 9.325  p(</think>) at stop 0.393, at go on 0.0270  KL per token 0.00237  46 min, ~30 left, 6510 tokens/s
+update 231/375  loss 7.818  p(</think>) at stop 0.430, at go on 0.0430  KL per token 0.00185  47 min, ~29 left, 6515 tokens/s
+update 236/375  loss 8.782  p(</think>) at stop 0.409, at go on 0.0457  KL per token 0.00194  48 min, ~28 left, 6519 tokens/s
+update 241/375  loss 7.868  p(</think>) at stop 0.473, at go on 0.0276  KL per token 0.00143  49 min, ~27 left, 6524 tokens/s
+update 246/375  loss 9.326  p(</think>) at stop 0.414, at go on 0.0514  KL per token 0.00195  50 min, ~26 left, 6527 tokens/s
+update 251/375  loss 6.158  p(</think>) at stop 0.550, at go on 0.0329  KL per token 0.00158  51 min, ~25 left, 6531 tokens/s
+update 256/375  loss 8.093  p(</think>) at stop 0.413, at go on 0.0287  KL per token 0.00174  52 min, ~24 left, 6533 tokens/s
+update 261/375  loss 8.376  p(</think>) at stop 0.425, at go on 0.0200  KL per token 0.00175  53 min, ~23 left, 6538 tokens/s
+update 266/375  loss 9.129  p(</think>) at stop 0.482, at go on 0.0595  KL per token 0.00270  54 min, ~22 left, 6541 tokens/s
+update 271/375  loss 8.417  p(</think>) at stop 0.385, at go on 0.0280  KL per token 0.00153  55 min, ~21 left, 6545 tokens/s
+update 276/375  loss 10.066  p(</think>) at stop 0.451, at go on 0.0947  KL per token 0.00213  56 min, ~20 left, 6548 tokens/s
+update 281/375  loss 8.081  p(</think>) at stop 0.435, at go on 0.0165  KL per token 0.00163  57 min, ~19 left, 6552 tokens/s
+update 286/375  loss 4.978  p(</think>) at stop 0.684, at go on 0.1150  KL per token 0.00140  58 min, ~18 left, 6556 tokens/s
+update 291/375  loss 9.824  p(</think>) at stop 0.220, at go on 0.0441  KL per token 0.00121  59 min, ~17 left, 6559 tokens/s
+update 296/375  loss 9.330  p(</think>) at stop 0.406, at go on 0.0364  KL per token 0.00195  60 min, ~16 left, 6562 tokens/s
+update 301/375  loss 9.892  p(</think>) at stop 0.374, at go on 0.0394  KL per token 0.00165  61 min, ~15 left, 6565 tokens/s
+update 306/375  loss 7.591  p(</think>) at stop 0.548, at go on 0.1337  KL per token 0.00258  62 min, ~14 left, 6567 tokens/s
+update 311/375  loss 9.246  p(</think>) at stop 0.423, at go on 0.0612  KL per token 0.00158  63 min, ~13 left, 6570 tokens/s
+update 316/375  loss 3.314  p(</think>) at stop 0.697, at go on 0.0586  KL per token 0.00148  63 min, ~12 left, 6572 tokens/s
+update 321/375  loss 8.110  p(</think>) at stop 0.390, at go on 0.0410  KL per token 0.00142  65 min, ~11 left, 6575 tokens/s
+update 326/375  loss 8.666  p(</think>) at stop 0.397, at go on 0.0817  KL per token 0.00177  66 min, ~10 left, 6577 tokens/s
+update 331/375  loss 6.612  p(</think>) at stop 0.543, at go on 0.1220  KL per token 0.00148  67 min, ~9 left, 6579 tokens/s
+update 336/375  loss 5.409  p(</think>) at stop 0.531, at go on 0.0270  KL per token 0.00135  67 min, ~8 left, 6581 tokens/s
+update 341/375  loss 7.354  p(</think>) at stop 0.460, at go on 0.0208  KL per token 0.00144  69 min, ~7 left, 6583 tokens/s
+update 346/375  loss 4.867  p(</think>) at stop 0.661, at go on 0.0608  KL per token 0.00184  69 min, ~6 left, 6584 tokens/s
+update 351/375  loss 5.341  p(</think>) at stop 0.566, at go on 0.0789  KL per token 0.00172  70 min, ~5 left, 6585 tokens/s
+update 356/375  loss 6.002  p(</think>) at stop 0.589, at go on 0.0870  KL per token 0.00176  71 min, ~4 left, 6587 tokens/s
+update 361/375  loss 6.469  p(</think>) at stop 0.514, at go on 0.0375  KL per token 0.00134  72 min, ~3 left, 6589 tokens/s
+update 366/375  loss 5.364  p(</think>) at stop 0.661, at go on 0.0329  KL per token 0.00186  73 min, ~2 left, 6590 tokens/s
+update 371/375  loss 8.672  p(</think>) at stop 0.470, at go on 0.0960  KL per token 0.00205  74 min, ~1 left, 6592 tokens/s
+update 375/375  loss 7.767  p(</think>) at stop 0.541, at go on 0.0300  KL per token 0.00222  75 min, ~0 left, 6593 tokens/s
+<ENV>/peft/utils/save_and_load.py:307: UserWarning: Could not find a config file in Qwen/Qwen3.5-4B - will assume that the vocabulary was not modified.
+  warnings.warn(
+merged against adapter, log p(</think>) at 62 boundaries: 0.014 apart on average, at most 0.241
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]Writing model shards: 100%|██████████| 1/1 [00:09<00:00,  9.76s/it]Writing model shards: 100%|██████████| 1/1 [00:09<00:00,  9.76s/it]
+saved checkpoints/short/F/merged
