@@ -87,3 +87,20 @@ python chains/short.py first --cards 0,1
 ```
 
 `data/`, `bench/` and `bench_reference/` are those of the Settle study. Results: `runs/short/measure.md`, `runs/short/bank.md`, `runs/short/first.md`. Estimated at 4 and 19 card hours; the first stage measures the real speed.
+
+## Added on 2026-12-31, while `first` was running
+
+Known when this was written: `measure.md`, the bank's counts, and the grades of the base, of the base with the presence penalty and of the brief request. No result of any arm was known. Nothing of the running stage changes: not its code, its sampling, its grading or its rule for going on.
+
+**What was seen.** On the same questions the presence penalty of 1.5 saves 21% of the tokens [18; 25]. In mathematics it goes with 91.2% right instead of 86.2%, and 99.2% instead of 94.6% of the replies end. (By length band the saving is overstated, because the bands come from the same replies it is compared with.) The registered rule still chose sampling without it, since only 4.6% of the replies ran into the limit. In multiple choice the base names the right option in 91.0% of its replies, but only 63.1% also have the closing line exactly as asked for. In mathematics the two differ by 0.4 points.
+
+**1. The arms that go on are tried with the penalty as well.** It is a setting anyone can switch on without training, so an arm that only unlearns running in circles would be worth nothing.
+
+- After `first`: each arm that goes on (at most two) with 4 replies a question and the base with 8, all with the presence penalty of 1.5, on the same 300 questions, limit 100,000, new seeds. For F the count starts anew after `</think>`. About 5 card hours. If no arm goes on, this is not run.
+- An arm **holds with the penalty** if, against the base with the penalty and on the questions beyond 8k, it saves at least 10% of the tokens with the whole interval above 0, and loses at most 3 points of accuracy, also in mathematics alone, with a lower bound above -8.
+- An arm that goes on but does not hold is reported as no better than a sampling setting for this purpose, and does not get three seeds or a larger model.
+- Each arm without the penalty is also reported against the base with it.
+
+**2. From the next round on, format is counted apart from knowledge.** In multiple choice a finished reply is right if its last stated option is right. How often the closing line is exactly as asked for is reported beside it. The same count is used to choose training replies and questions. A second `</think>` still counts as wrong.
+
+**How to read this round.** The arms A to E learn from replies that kept the format, so they can gain many points in multiple choice without knowing more. The columns "all", "choice", "<2k" and "2-8k" of `first.md` are therefore to be read with the accuracy that ignores format, which is printed for all questions together. The rule for going on rests on the 192 long questions, 182 of them mathematics, and is hardly touched. Two arms are affected in their training: the "intermediate difficulty" of F and the "reliable" questions of D were counted with the format, so F may have learned from easy questions whose format wavered, and D left out some that the model knows. That is a fault of the design, and it stays in this round.
