@@ -411,7 +411,8 @@ def test_prepare(a):
     write_rows(a.folder.with_name("local1_test"), out)
 
 
-def test(a):
+def old_draws():
+    """{"base" or "gate2_close": {qid: three draws}} on the 390 long questions."""
     sides = collections.defaultdict(lambda: collections.defaultdict(list))
     for part in ("long1", "long2"):
         for arm, qs in generated(p.OUT / part).items():
@@ -421,6 +422,11 @@ def test(a):
         for r in p.read(p.STOP / part / "base/rollouts.jsonl"):
             if r["sample"] == 1 and f"{part}:{r['question_id']}" in sides["gate2_close"]:
                 sides["base"][f"{part}:{r['question_id']}"].append(draw_of(r))
+    return sides
+
+
+def test(a):
+    sides = old_draws()
     qs = sorted(sides["gate2_close"])
     new = generated(a.folder.with_name("local1_test"))
     assert len(qs) == 390 and all(len(side[q]) == 3 for side in (sides["base"], sides["gate2_close"], *new.values()) for q in qs)

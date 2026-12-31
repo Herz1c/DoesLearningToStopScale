@@ -1,0 +1,36 @@
+== replies trained on
+625 questions, 625 used, 1210 replies, 5.04M tokens
+replies trained on, and their length against the average of all eight draws (1 = no shorter):
+  sure   choice     below 8k     312 replies  0.69
+  sure   code       8k and more  126 replies  0.77
+  sure   code       below 8k      62 replies  0.77
+  sure   constraint below 8k     142 replies  0.62
+  sure   math       8k and more  166 replies  0.84
+  sure   math       below 8k     210 replies  0.83
+  sure   tool       below 8k     152 replies  0.86
+  unsure choice     below 8k       8 replies  1.12
+  unsure code       8k and more   13 replies  0.94
+  unsure code       below 8k       1 replies  1.46
+  unsure constraint below 8k      14 replies  1.05
+  unsure math       8k and more    4 replies  1.00
+
+== training
+pass 1: change of the weights 5.39 (gate2_close 5.96, the RL runs 0.36)
+pass 2: change of the weights 9.20 (gate2_close 5.96, the RL runs 0.36)
+pass 3: change of the weights 13.40 (gate2_close 5.96, the RL runs 0.36)
+
+== check, 160 selection questions, two draws
+  short1/pass1                     n=160  75.0% right |  +0.3 [ -3.4,  +4.1] points |   0.2 [ -4.6,   5.0] % tokens saved
+  short1/pass1: 0.6% never close their thinking -> DROPPED
+  short1/pass2                     n=160  74.7% right |  +0.0 [ -3.8,  +4.1] points |   3.6 [ -1.6,   8.6] % tokens saved
+  short1/pass2: 0.3% never close their thinking -> DROPPED
+  short1/pass3                     n=160  73.1% right |  -1.6 [ -5.9,  +2.8] points |   4.2 [ -0.5,   8.9] % tokens saved
+  short1/pass3: 0.0% never close their thinking -> DROPPED
+STOP: no model passes the check
+
+== looked at afterwards, decides nothing
+typical length against the base on the 160 questions (geometric mean of the ratio per question)
+  short1/pass1             all 0.98 [0.94, 1.03] | choice 0.94 | constraint 1.03 | tool 1.08 | math 0.94 | code 1.02 | base 8k and more 0.96 [0.90, 1.02]
+  short1/pass2             all 0.96 [0.91, 1.00] | choice 0.96 | constraint 0.92 | tool 0.99 | math 0.95 | code 0.97 | base 8k and more 0.91 [0.85, 0.98]
+  short1/pass3             all 0.92 [0.88, 0.97] | choice 0.92 | constraint 0.77 | tool 0.99 | math 0.94 | code 0.97 | base 8k and more 0.92 [0.86, 0.98]
+  gate2_close (r12, r13)   all 0.67 [0.62, 0.71] | choice 0.63 | constraint 0.72 | tool 1.04 | math 0.49 | code 0.78 | base 8k and more 0.64 [0.57, 0.72]

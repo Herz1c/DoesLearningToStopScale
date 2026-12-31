@@ -1,8 +1,8 @@
 # Why learned stopping does not generalise, and what to train instead
 
-**Research note | 22 December 2026, results added until 30 December | exploratory. Sections 1–4 use stored data only. Section 5 is the proposal as first written, with corrections marked. Section 7 holds the results of the runs on the RTX box; their full outputs (`runs/prompt_screen`, `runs/distill`) are too large for the repository. The plans written before each round and the verdicts are in `rounds/`.**
+**Research note | 22 December 2026, results added until 31 December | exploratory. Sections 1–4 use stored data only. Section 5 is the proposal as first written, with corrections marked. Section 7 holds the results of the runs on the RTX box; their full outputs (`runs/prompt_screen`, `runs/distill`) are too large for the repository. The plans written before each round and the verdicts are in `rounds/`.**
 
-**Answer.** Our training taught the model *when to close*, as an absolute length. It left the reasoning itself unchanged. An absolute length cannot transfer to problems longer than the training problems. BottleCap's models show a different signature: a roughly proportional cut at every length. The proposal is to stop training on stop points and instead distil a brisker version of the same model, token by token, at every depth of a trace, and only where the shorter answer is still right. **Tested on Qwen3-4B, this works for length but not yet for accuracy on long problems.** The trained model uses 29% fewer tokens on 660 held-out questions of mixed length at the base's accuracy (−0.1 points [−1.9, +1.6]). On 390 new questions with at least 8k thinking tokens it uses 26% fewer and **loses 3.8 points [−6.5, −1.2]**, more than the 2 this project allows. A model trained only on replies below 8k tokens shortens longer problems just as well (slope 1.01), which is the transfer our stop-point training lacked. A third round of training, on long questions and aimed at the place where a reply goes wrong, did not repair the accuracy (30 December).
+**Answer.** Our training taught the model *when to close*, as an absolute length. It left the reasoning itself unchanged. An absolute length cannot transfer to problems longer than the training problems. BottleCap's models show a different signature: a roughly proportional cut at every length. The proposal is to stop training on stop points and instead distil a brisker version of the same model, token by token, at every depth of a trace, and only where the shorter answer is still right. **Tested on Qwen3-4B, this works for length but not yet for accuracy on long problems.** The trained model uses 29% fewer tokens on 660 held-out questions of mixed length at the base's accuracy (−0.1 points [−1.9, +1.6]). On 390 new questions with at least 8k thinking tokens it uses 26% fewer and **loses 3.8 points [−6.5, −1.2]**, more than the 2 this project allows. A model trained only on replies below 8k tokens shortens longer problems just as well (slope 1.01), which is the transfer our stop-point training lacked. A third round of training, on long questions and aimed at the place where a reply goes wrong, did not repair the accuracy (30 December). Fine-tuning on the model's own shortest right replies shows no clear loss on 160 held-out questions, but saves almost nothing (31 December).
 
 **Status of the claims.** Sections 1 and 2 are measured on our data. Section 3 separates what BottleCap says from what I infer. Section 5 is my own combination of published parts. Its main idea held up in tests: the cut is close to proportional at every length (slope 0.92). The final model met the rules written before rounds r12 and r13, narrowly on two of the three; a larger test then showed that one of them, no loss on long questions, had been met by luck. One central part, pinning the closing token to the base, was wrong and has been replaced (section 7). Training is only worth doing if it beats simply prompting the base model (section 6). It does so clearly only on tasks with explicit constraints; elsewhere it saves about 3 points more tokens at equal accuracy.
 
@@ -168,6 +168,7 @@ Everything ran on the RTX box and used none of the H200 hours.
 | 1b | Passed, on stored replies and by generation (r14): training below 8k carries over to longer problems |
 | 1c | Added after r5, not in the original plan: brevity only where the student is right. Passes the rules of r12 and r13, two of them narrowly. Fails the larger test on long questions of 24 December |
 | 1c, third round | Added on 29 December: long training questions, and correction only where the reasoning goes wrong. Both models still lose accuracy on the same long questions, so this line ends |
+| Fine-tuning on the shortest right replies | Added on 30 December, a different method. Saves at most 4% where 10% was required, so it stopped before the long test |
 | 2, 27B | Not started |
 
 ### Training must beat the prompt
@@ -500,13 +501,31 @@ The gate pulls a wrong reply towards the base over its whole length, although mo
 
 **A hint, not a result:** code comes close to the base while maths does not, and maths is also shortened far more (43% against 19%). No rule covered this split. Maths replies may simply be cut too much.
 
+### Fine-tuning on the shortest right replies: almost no saving (round short1, 30 and 31 December)
+
+The simplest other way to make a model shorter with its own words, and the kind of step to which Chleba/jepa_rsi_llm owes its largest saving. The base answered 625 training questions eight times. Where at least four of the eight were right, it was fine-tuned on the two shortest right ones, for maths none shorter than 0.7 times the question's average. Where fewer were right, it was trained on one right reply of middle length. No prompt and no second model is involved. Plan and rules were written before any reply (`rounds/short1/PLAN.md`).
+
+**Verdict: stopped at the check, because none of the three saved models saves 10% of the tokens.** 160 held-out selection questions, two draws:
+
+| Model | Tokens saved [95%] | Points against the base [95%] | Change of the weights |
+|---|---|---|---:|
+| After pass 1 | 0.2% [−4.6, 5.0] | +0.3 [−3.4, +4.1] | 5.4 |
+| After pass 2 | 3.6% [−1.6, 8.6] | 0.0 [−3.8, +4.1] | 9.2 |
+| After pass 3 | 4.2% [−0.5, 8.9] | −1.6 [−5.9, +2.8] | 13.4 |
+| `gate2_close`, for comparison | 30.0% [25.0, 35.1] | −2.1 [−5.9, +1.9] | 6.0 |
+
+- **The training had an effect, but a small one.** After pass 3 a typical reply is 8% shorter [3, 12], most of all on tasks with explicit constraints (23%), and a typical long reply also by 8% [2, 14]. The total, which depends mostly on the longest replies, falls by only 4%.
+- **It was not too little training.** Pass 3 moved the weights more than twice as far as `gate2_close`. More passes mostly fit the training replies themselves: the error per token on them fell from 0.29 to 0.24, while the saving grew by 0.6 points.
+- **The likely reason, not tested:** the chosen replies were 14 to 38% shorter than average, depending on the task, but picking two of eight says little about which steps to leave out. The gate's target says something about every token.
+- **It does not speak against the other repository's result.** Its model, its cap of 4k to 12k tokens and its weighting of the training replies all differ from ours.
+
 ## 8. What to expect, and what would prove me wrong
 
 **Realistic target on 4B: 15–25% fewer thinking tokens at every length, with accuracy within noise.** CRISP gets 17–20% on AIME-level problems, and the model's own spread suggests about 20% is reachable. Do not expect the 60% headline of the short tasks. 27B has more slack, and ThinkingCap's 20–30% on hard maths and code is a sensible reference there.
 
 **Outcome on 4B:** 29% of all tokens and 25% at ≥8k, so somewhat more than expected. Accuracy is within noise overall, but 3.8 points [1.2, 6.5] lower on 390 new long questions, so the target is met for length and not for accuracy at every length. The third round did not change that.
 
-**Next step I would take:** the third round of the gate, proposed here on 24 December, is done and did not help (round local1). Next I would fine-tune on the model's own shortest correct full replies, with a limit on how much maths is shortened. That needs a new plan first. The 390 questions have now tested three models. They stay valid as long as nothing is trained or chosen on them.
+**Next step:** the third round of the gate, proposed here on 24 December, did not help (round local1), and neither did fine-tuning on the shortest right replies (short1). What is left to ask of `gate2_close` is whether a weaker version of it keeps the accuracy: the same change of the weights at half strength, on the same 390 questions. That needs no training. These questions have tested three models so far. They stay valid as long as nothing is trained or chosen on them.
 
 The diagnosis is wrong if:
 - the concise prompts alone give a slope well below 1, because the model then also treats brevity as a length;
@@ -529,6 +548,7 @@ Later rounds, with the plan of each in `rounds/<round>/PLAN.md`:
 - **Final comparison** (r12, r13): `verdict.py --rounds r12,r13`, which also applies the written rules.
 - **Long questions** (long1, long2): `long_test.py prepare --round long1`, then `long2`, then `long_test.py report`. The commands are at the top of the script; the output is in `rounds/long2/result.txt`.
 - **Correction at the mistake** (local1): `local_gate.sh` runs every step, `local_gate_extra.sh` adds the second set of replies. Together about 19 h on the RTX; the output is in `rounds/local1/result.txt`.
+- **Shortest right replies** (short1): `shortest_sft.sh` runs every step, about 10 h on the RTX up to the check; the output is in `rounds/short1/result.txt`.
 
 **Without the raw output:** `rounds/replies.csv` has one row per scored reply of every round and of the stored base draws (not the continuations used to locate mistakes in local1), with lengths and grading but no text (`export_replies.py` writes it). The accuracy and token numbers of section 7 can be recomputed from it. Training logs and the token scores of stage 0c are in `rounds/distill/`.
 
