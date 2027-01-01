@@ -26,7 +26,7 @@ make.hybrid(WORK / "tiny")
 from stopping import short_common as s  # noqa: E402
 from chains import short as chain  # noqa: E402
 from evaluation import chat  # noqa: E402
-from stopping import settle_common as c, short_again, short_bank, short_cap, short_generate, short_limit, short_penalty, short_report, short_settle, short_train  # noqa: E402
+from stopping import settle_common as c, short_again, short_bank, short_cap, short_generate, short_limit, short_penalty, short_public, short_report, short_settle, short_train  # noqa: E402
 
 TOK = c.tokenizer_of()
 OPEN, CLOSE = chat.think_ids(TOK)
@@ -323,6 +323,73 @@ def test_again_jobs():
         raise AssertionError("repeated although it is worse than a limit")
     except SystemExit:
         (s.ROOT / "limit.json").unlink()
+
+
+def test_public_answers():
+    """The option a reply names, in the form asked for or another; what the benchmark counts stays apart."""
+    said = {"Answer: B": "B", "Final answer: B": "B", "**Answer:** $C$": "C", "The correct answer is **(D)**.": "D", "Answer: \\boxed{\\text{J}}": "J", "So it is \\boxed{E}.": "E", "Because.\n\n(F)": "F",
+            "Answer: B\nNo.\nAnswer: A": "A", "The answer is a number": None, "The answer is A proton": None, "Answer: Iron": None, "Nothing": None}
+    assert {k: short_public.stated(k, "ABCDEFGHIJ") for k in said} == said
+    q = {"grader": "choice", "answer": "B", "letters": "ABCD"}
+    math = {"grader": "math", "answer": "\\frac{1}{2}"}
+    made = short_public.verdicts([(q, "Answer: B"), (q, "Final answer: B"), (q, "Answer: C"), (math, "So \\boxed{0.5}."), (math, "It is one half."), ({"grader": "code", "id": "x"}, "no program")], 1)
+    assert [x[:2] for x in made] == [(True, True), (True, False), (False, False), (True, True), (False, False), (False, False)], made
+
+
+def test_public_programs():
+    """A program out of time or without a verdict runs once more, alone; the others do not."""
+    calls, before = [], short_public.reference.run_code
+
+    def run(items, tests, workers):
+        calls.append(([x[0] for x in items], workers))
+        return {k: (True, None) if len(calls) > 1 or k % 3 == 0 else (None, "sandbox: no verdict") if k % 3 == 1 else (False, "test 3: time limit" if k != 5 else "test 0: wrong answer") for k, _, _ in items}
+    short_public.reference.run_code = run
+    try:
+        found = short_public.run_programs([(k, "q", "") for k in range(7)], None, 4)
+    finally:
+        short_public.reference.run_code = before
+    assert calls == [([0, 1, 2, 3, 4, 5, 6], 4), ([1, 2], 2), ([4], 1)] and [k for k, v in found.items() if not v[0]] == [5]
+
+
+def test_public_rule():
+    row = lambda saved, accuracy: {"saved": saved, "accuracy": accuracy}  # noqa: E731
+    level, close = short_public.level, lambda a, b: abs(a - b) < 0.1  # noqa: E731
+    saved, accuracy = short_public.theirs(short_public.GROUPS["mathematics"])
+    assert close(saved, 26.5) and close(accuracy, -1.98) and close(short_public.theirs(("ifbench",))[0], 46.4)
+    assert level(row([22, 15, 29], [-2.9, -5.9, 0]), (26.5, -2)) == "on their level"
+    assert level(row([21, 15, 29], [0, -1, 1]), (26.5, -2)) == "saves too little" == level(row([22, -1, 45], [0, -1, 1]), (26.5, -2))
+    assert level(row([30, 15, 39], [-3.1, -5, 0]), (26.5, -2)) == "loses too much" == level(row([30, 15, 39], [-2.1, -4, 0]), (20, 0)) == level(row([30, 15, 39], [-1, -6.1, 3]), (26.5, -2))
+    assert level(row([1, 0, 2], [-9, -12, -6]), (20, 0)) == "saves too little and loses too much"
+    rows = lambda *t: [{"tokens": x, "correct": True} for x in t]  # noqa: E731
+    assert close(short_public.matched({"a": rows(50), "b": rows(200, 200)}, {"a": rows(100), "b": rows(1600)}, ["a", "b"]), 75)
+    one = {"tokens": 9, "thinking_tokens": 5, "knows": True, "finished": True, "closes": 2, "benchmark": True}
+    seen = {name: table["q"][0] for name, table in short_public.views({"q": [one]}).items()}
+    assert [(x["tokens"], x["correct"]) for x in (seen["thinking"], seen["whole"], seen["benchmark"])] == [(5, False), (9, False), (5, True)]
+
+
+def test_public_questions():
+    """The common first sentence of a set is no overlap; a question like a training question is left out; what the graders need is kept."""
+    make_ = lambda name, grader, text: {"set": name, "id": f"{name}-1", "grader": grader, "answer": "7", "messages": [{"role": "user", "content": text}], "seed_index": 3}  # noqa: E731
+    sets = [make_("aime26", "math", short_public.reference.MATH_PROMPT.format(note="", problem="Find the one.\n\nThen stop.")), make_("ifbench", "ifbench", "Write.\n\nMore."), make_("livecodebench", "code", "Used")]
+    assert [short_public.bare(q) for q in sets] == ["Find the one.\n\nThen stop.", "Write.\n\nMore.", "Used"]
+    kept, lost = short_public.rows_of(sets, lambda text: text == "Used")
+    assert lost == {"livecodebench": 1} and [(r["id"], r["domain"], r["set"], r["answer"]) for r in kept] == [("aime26-1", "math", "aime26", "7"), ("ifbench-1", "choice", "ifbench", "7")]
+    assert all(r["prompt"] and "messages" not in r for r in kept)
+    assert sorted(n for sets_, _, _ in short_public.LISTS.values() for n in sets_) == sorted(short_public.SETS) == sorted(short_public.THEIRS) == sorted(n for g in short_public.GROUPS.values() for n in g)
+
+
+def test_public_jobs():
+    """Base and seeds meet the same settings; every seed is its own model; every reply is graded with its own questions."""
+    at = lambda job: {a: b for a, b in zip(job.command, job.command[1:]) if a.startswith("--")}  # noqa: E731
+    made = {j.name: j for j in chain.jobs()}
+    for name in short_public.LISTS:
+        jobs_ = [at(made[f"public.{name}.{m}"]) for m in short_public.MODELS]
+        assert {(j["--data"], j["--cap"], j["--sampling"]) for j in jobs_} == {(str(short_public.pool(name)), "test", "penalty")}
+        assert "--model" not in jobs_[0] and [j["--model"] for j in jobs_[1:]] == [str(short_again.merged(k)) for k in short_again.SEEDS]
+        for m, j in zip(short_public.MODELS, jobs_):
+            graded = made[f"public.{name}.{m}.grades"]
+            assert at(graded)["--replies"] == j["--out"] and at(graded)["--data"] == j["--data"] and str(chain.results(graded)[0]) == j["--out"][:-6] + ".grades.jsonl"
+    assert all(chain.results(j) for n, j in made.items() if n.startswith("public")) and "public.questions" in chain.runner.ONLINE
 
 
 def test_shape():

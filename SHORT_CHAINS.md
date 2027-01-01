@@ -144,7 +144,7 @@ Long questions are those of mathematics and multiple choice beyond 8,192 tokens;
 
 **Expected:** E repeats with 22-30% saved on long questions. Against the limit it is undecided with a lead of one to two points. Easy questions hold clearly, 35-55% saved. Programs are the most doubtful: 10-25% saved, and a loss of 2-5 points would not surprise.
 
-## Outcome, 2027-01-01
+## Outcome of the rounds up to 2027-01-01
 
 All numbers are with the presence penalty of 1.5 in both the base and E, and were recomputed from the grades by a second script. Tables: `results/short-chains/limit.md` and `again.md`.
 
@@ -167,3 +167,38 @@ All numbers are with the presence penalty of 1.5 in both the base and E, and wer
 - The saving falls with length: 60% below 2k tokens, 53% at 2-8k, 28% at 8-32k, 21% at 32-100k.
 - Beyond 32k there are 29 questions. A loss of several points there is not ruled out.
 - Much of the gain on programs is in finishing: 6.2% of the base's replies hold no program, 2.2% of E's. Of the replies with a program 62.3% and 64.8% are right. With a second `</think>` allowed the gain is 5.0 points.
+
+## Added on 2027-01-02: the public sets of ThinkingCap
+
+Known when this was written: everything above. No reply of Qwen3.5-4B or of E to any of these sets has been seen.
+
+**Why.** E saves 26% on long questions, but it was measured on our own questions: contest mathematics, medical multiple choice, programs. ThinkingCap-Qwen3.8-27B, the best known model of this kind, was measured on twelve public sets. Before a larger model is trained, this asks where our recipe falls short of it, with the three finished seeds of E and without any training.
+
+**This is no contest.** ThinkingCap is another and larger model, and its numbers are its maker's. Two distances are compared, each from its own base: how much shorter, and at what price. Only both on the same 27B, in one harness, can say which is better. That comes after this.
+
+### Stage `public`, about 8 card hours
+
+- **Sets:** AIME 2026 (30), HMMT February 2026 (33), HMMT November 2025 (30), LiveCodeBench v6 (175), IFBench (300), and 1,000 questions of MMLU-Pro drawn in proportion to its categories. Prompts and graders are those of `evaluation/reference.py`. Six of their twelve sets are missing: GPQA-Diamond needs terms accepted by a person; the others are long documents, images, other languages and agents.
+- Questions that share 15% or more of their 8-grams with a training question are left out, and counted.
+- **Replies:** base and E with the presence penalty of 1.5, limit 100,000 tokens (theirs: 253,952, and no penalty is mentioned). Mathematics: 8 of the base and 4 of each seed; programs and instructions: 4 and 2; MMLU-Pro: 2 and 1.
+- **Tokens** are those of the thinking, as they count them. All tokens are in `public.json`.
+- **Right** means what it meant in `again`: the last stated answer is right, the reply ended, its thinking was closed once. What the benchmark itself counts, its format included and a second `</think>` no fault, is printed beside it.
+
+**The rule**, for each of four groups, all seeds together. ThinkingCap's numbers are from its model card; in mathematics every question counts the same.
+
+| Group | ThinkingCap: thinking saved | accuracy | E is on their level with |
+| --- | ---: | ---: | --- |
+| mathematics (three sets) | 26.5% | -2.0 | at least 21.5% saved, at most 3.0 points lost |
+| programs (LiveCodeBench) | 20.3% | +0.1 | at least 15.3% saved, at most 1.9 points lost |
+| instructions (IFBench) | 46.4% | 0.0 | at least 41.4% saved, at most 2.0 points lost |
+| knowledge (MMLU-Pro) | 57.3% | -0.9 | at least 52.3% saved, at most 2.9 points lost |
+
+That is: at most 5 percentage points less saved than theirs, with the whole interval of the saving above 0; and at most 2 points more lost than theirs, never more than 3, with a lower bound not below -6.
+
+**What follows.**
+
+- On their level in all four: the recipe goes to the larger model as it is.
+- Behind in a group: the next round on the 4B adds questions of that kind to the training, before any larger model. They come from other sources and are kept clear of these sets.
+- These sets show what to change, so they no longer prove that the change is good. A changed recipe is judged on new questions of our own first, and meets these sets once more at most on the 4B. Every look is reported.
+
+**Expected:** mathematics on their level, 20-28% saved with 1-2 points lost. Programs on their level, 18-28%. Instructions in doubt: 25-45% saved, and a loss of 1-4 points would not surprise, because E never saw such a task. Knowledge saves too little: 40-50%, at about the same accuracy. With 93 questions in mathematics and 175 programs, a loss of 2 points is within the noise.

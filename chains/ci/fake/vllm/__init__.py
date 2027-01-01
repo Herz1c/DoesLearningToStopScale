@@ -25,7 +25,7 @@ class Engine:
 
     def reply(self, number, prompt, params):
         text, rng = self.tokenizer.decode(prompt), random.Random(params.seed if params.seed is not None else len(prompt))
-        kind = "math" if "Put your final answer" in text else "choice" if "correct option" in text else "code"
+        kind = "math" if "Put your final answer" in text else "choice" if "correct option" in text or "multiple choice" in text else "code"
         program = lambda right: f"print(int(input()) + {1 if right else 2})\n"  # noqa: E731
         right = rng.random() < 0.8
         answer = {"math": f"So it is \\boxed{{{42 if right else 41}}}.", "choice": f"Because.\nFinal answer: {'B' if right else 'C'}", "code": f"Here:\n```python\n{program(right)}```"}[kind]

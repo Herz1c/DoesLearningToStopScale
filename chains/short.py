@@ -9,9 +9,11 @@
     python chains/short.py penalty --cards 0            # B and E with the presence penalty -> runs/short/penalty.md
     python chains/short.py limit --cards 0              # E against a fixed limit, both with the penalty -> runs/short/limit.md
     python chains/short.py again --cards 0,1            # E on new questions, with two more seeds -> runs/short/again.md
+    python chains/short.py public --cards 0,1           # E on six public sets, those of ThinkingCap -> runs/short/public.md
 
 The later stages read what the earlier ones left: run them in the same folder, with their runs/short and checkpoints/short. They need the tests and
-the smoke run again whenever this file has changed; the finished jobs stay valid. "again" fetches one small file of questions (GSM8K) from Hugging Face.
+the smoke run again whenever this file has changed; the finished jobs stay valid. "again" fetches one small file of questions (GSM8K) from Hugging Face,
+"public" the public sets, from there and from GitHub (about 150 MB); it also needs: pip install emoji syllapy langdetect nltk immutabledict absl-py
 
 Needs SOURCES (the question sources), SETTLE_RUN (runs/settle of the Settle study) and that study's data/, bench/ and bench_reference/.
 Work in a clone of its own: never in the folder the Settle study runs from.
@@ -32,11 +34,11 @@ import sys
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 from stopping import short_common as s  # noqa: E402
-from stopping import settle_common as c, short_again, short_limit, short_penalty  # noqa: E402
+from stopping import settle_common as c, short_again, short_limit, short_penalty, short_public  # noqa: E402
 from chains import settle as runner  # noqa: E402
 
-STAGES = ("measure", "first", "penalty", "limit", "again")
-ONLINE = ("prepare", "pools", "again.easy")
+STAGES = ("measure", "first", "penalty", "limit", "again", "public")
+ONLINE = ("prepare", "pools", "again.easy", "public.questions")
 
 
 def jobs():
@@ -100,6 +102,15 @@ def jobs():
                 "--model", again.merged(k))
     limited("again", "again.limit", "again.base", 0.9, "again.jsonl", "again/base.jsonl", again.BAND, again.JUDGED)
     add("again", "again.compared", "cpu", "again.base.grades again.limit " + " ".join(f"again.E{k}.grades" for k in again.SEEDS), 0.01, "short_again", "report")
+    add("public", "public.questions", "cpu", "pools again.compared", 0.1, "short_public", "questions")
+    hours = {"few": (1.2, 0.5), "more": (1.6, 0.6), "many": (0.6, 0.25)}
+    for model in short_public.MODELS:
+        for name, (_, of_base, of_seed) in short_public.LISTS.items():
+            base, job, data, out = model == "base", f"public.{name}.{model}", short_public.pool(name), short_public.FOLDER / f"{name}.{model}.jsonl"
+            add("public", job, "card", "public.questions", hours[name][0 if base else 1], "short_generate", "--data", data, "--out", out, "--samples", of_base if base else of_seed,
+                "--cap", "test", "--sampling", "penalty", "--purpose", f"public.{model}", *(() if base else ("--model", again.merged(int(model[1:])))))
+            add("public", f"{job}.grades", "judge", job, 0.2, "short_public", "grade", "--data", data, "--replies", out)
+    add("public", "public.compared", "cpu", " ".join(f"public.{n}.{m}.grades" for m in short_public.MODELS for n in short_public.LISTS), 0.01, "short_public", "report")
     return listed
 
 
@@ -114,6 +125,9 @@ def results(job):
         return [short_limit.limit_path(at["--replies"])] if job.command[1] == "answers" else [r / "limit.json", r / "limit.md"]
     if script == "short_again":
         return {"easy": [r / "again" / "gsm8k.jsonl"], "draw": [r / "pool" / "again.jsonl", r / "pool" / "again.against.jsonl"], "report": [r / "again.json", r / "again.md"]}[job.command[1]]
+    if script == "short_public":
+        return {"questions": [short_public.pool(n) for n in short_public.LISTS] + [short_public.BENCH / "lcb_tests.jsonl"], "report": [r / "public.json", r / "public.md"],
+                "grade": [Path(at["--replies"][:-len(".jsonl")] + ".grades.jsonl")] if "--replies" in at else []}[job.command[1]]
     if script == "short_settle" and job.command[1] != "train":
         return {"pick": [r / "bank" / "settle" / "questions.jsonl", r / "form.json"], "read": [r / "bank" / "settle" / "reads.jsonl"], "label": [r / "bank" / "settle" / "labels.jsonl"]}[job.command[1]]
     if script in ("short_train", "short_settle"):
@@ -227,7 +241,8 @@ def main():
         if a.stage == "all":
             runner.receipt("short_smoke.json")
     if a.stage != "prepare":
-        runner.show(*{"measure": ("measure.md",), "penalty": ("penalty.md",), "limit": ("limit.md",), "again": ("again.md",), "all": ("bank.md", "first.md", "penalty.md", "limit.md", "again.md")}.get(a.stage, ("bank.md", "first.md")))
+        runner.show(*{"measure": ("measure.md",), "penalty": ("penalty.md",), "limit": ("limit.md",), "again": ("again.md",), "public": ("public.md",),
+                        "all": ("bank.md", "first.md", "penalty.md", "limit.md", "again.md", "public.md")}.get(a.stage, ("bank.md", "first.md")))
 
 
 if __name__ == "__main__":
