@@ -143,3 +143,27 @@ Long questions are those of mathematics and multiple choice beyond 8,192 tokens;
 **On to a larger model** if E repeats and its lead on long questions is above 0. If E repeats without such a lead, the claim is only that it shortens without being told how long to think. Rule 3 decides what may be claimed about programs and easy questions, not whether E goes on. Fewer than 30 long questions: no verdict. Everything is reported, whatever comes out.
 
 **Expected:** E repeats with 22-30% saved on long questions. Against the limit it is undecided with a lead of one to two points. Easy questions hold clearly, 35-55% saved. Programs are the most doubtful: 10-25% saved, and a loss of 2-5 points would not surprise.
+
+## Outcome, 2027-01-01
+
+All numbers are with the presence penalty of 1.5 in both the base and E, and were recomputed from the grades by a second script. Tables: `results/short-chains/limit.md` and `again.md`.
+
+**On to a larger model: yes.** E repeats, and it is better than a fixed limit.
+
+| New questions, three training seeds | tokens saved | accuracy, points |
+| --- | ---: | ---: |
+| long, beyond 8,192 tokens (224) | 26% [24; 28] | -0.4 [-1.7; +0.9] |
+| of these 32-100k (29) | 21% [16; 26] | -2.9 [-6.8; +0.6] |
+| easy (150) | 41% [37; 46] | +0.1 [-0.7; +0.8] |
+| programs, never trained on (120) | 28% [24; 31] | +6.7 [+4.0; +9.4] |
+
+- By seed, the long questions save 24%, 26% and 28%.
+- At the same number of tokens E is 5.1 points [2.6; 7.6] more often right on them than the base stopped after a fixed number of tokens. On the questions of the first round it was 2.8 [0.3; 5.5].
+- Against what was expected: the lead over the limit is larger than the one to two points written down, and programs gained instead of losing.
+
+**How far this goes.**
+
+- One model of 4B, and one set of 286 questions with training replies. The seeds change the order of the questions and the start of the adapter, not the replies.
+- The saving falls with length: 60% below 2k tokens, 53% at 2-8k, 28% at 8-32k, 21% at 32-100k.
+- Beyond 32k there are 29 questions. A loss of several points there is not ruled out.
+- Much of the gain on programs is in finishing: 6.2% of the base's replies hold no program, 2.2% of E's. Of the replies with a program 62.3% and 64.8% are right. With a second `</think>` allowed the gain is 5.0 points.
