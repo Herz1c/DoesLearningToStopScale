@@ -1,0 +1,11 @@
+  code cf_800-1200: 114 candidates, 107 pass with a reference solution
+  code cf_1300-1600: 114 candidates, 93 pass with a reference solution
+  code cf_1700-2000: 114 candidates, 92 pass with a reference solution
+  code cf_2100-2400: 114 candidates, 68 pass with a reference solution
+  code cf_2500+: 73 candidates, 0 pass with a reference solution
+math: 200 of 200 {'dm_8-9': 33, 'harp_amc': 32, 'dm_5': 35, 'dm_6': 38, 'dm_3-4': 27, 'dm_7': 35}
+code: 120 of 120 {'cf_800-1200': 30, 'cf_1700-2000': 31, 'cf_1300-1600': 32, 'cf_2100-2400': 27}
+choice: 60 of 60 {'medqa_step23': 29, 'medqa_step1': 31}
+gsm8k: 75 of 75 {'gsm8k': 75}
+harp_easy: 75 of 75 {'harp_easy': 75}
+530 questions, clear of 19 files

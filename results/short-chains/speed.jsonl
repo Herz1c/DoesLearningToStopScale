@@ -14,3 +14,7 @@
 {"file": "base.jsonl", "replies": 2400, "tokens": 39665444, "seconds": 7900}
 {"file": "B.jsonl", "replies": 1200, "tokens": 17091697, "seconds": 3325}
 {"file": "E.jsonl", "replies": 1200, "tokens": 14218340, "seconds": 2639}
+{"file": "E0.jsonl", "replies": 2120, "tokens": 25913705, "seconds": 4583}
+{"file": "E1.jsonl", "replies": 2120, "tokens": 25143197, "seconds": 4366}
+{"file": "E2.jsonl", "replies": 2120, "tokens": 26174314, "seconds": 4596}
+{"file": "base.jsonl", "replies": 6360, "tokens": 109461534, "seconds": 22019}
