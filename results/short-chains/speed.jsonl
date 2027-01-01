@@ -11,3 +11,6 @@
 {"file": "E.jsonl", "replies": 1200, "tokens": 18092255, "seconds": 4326}
 {"file": "D.jsonl", "replies": 1200, "tokens": 23163219, "seconds": 5803}
 {"file": "F.jsonl", "replies": 1200, "tokens": 57266938, "seconds": 31579}
+{"file": "base.jsonl", "replies": 2400, "tokens": 39665444, "seconds": 7900}
+{"file": "B.jsonl", "replies": 1200, "tokens": 17091697, "seconds": 3325}
+{"file": "E.jsonl", "replies": 1200, "tokens": 14218340, "seconds": 2639}
