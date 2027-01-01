@@ -1,0 +1,9 @@
+recount, long: 224 questions, saved 26.2%, accuracy -0.4 points
+recount, programs: 120 questions, saved 27.5%, accuracy +6.7 points
+
+programs
+
+| | replies | right (again.md) | right, second </think> allowed | no program in the reply | right, of replies with a program |
+| --- | --- | --- | --- | --- | --- |
+| base | 960 | 55.8% | 58.4% | 6.2% | 62.3% |
+| E, all seeds | 1440 | 62.5% | 63.3% | 2.2% | 64.8% |

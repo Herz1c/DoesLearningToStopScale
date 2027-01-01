@@ -1,0 +1,2522 @@
+{
+ "choice-09a1685a1e88": {
+  "domain": "choice",
+  "thinking": 1857,
+  "band": "<2k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-0a79ab13ef95": {
+  "domain": "choice",
+  "thinking": 11547,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "choice-127b973f826e": {
+  "domain": "choice",
+  "thinking": 4402,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-12e984c7a4d3": {
+  "domain": "choice",
+  "thinking": 5167,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-15b9fdbe0c79": {
+  "domain": "choice",
+  "thinking": 8745,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "choice-1a6f02dcb49b": {
+  "domain": "choice",
+  "thinking": 5734,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-1ae9db4321e0": {
+  "domain": "choice",
+  "thinking": 6543,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-20f8a7cf4f88": {
+  "domain": "choice",
+  "thinking": 2402,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-27f9c4b797de": {
+  "domain": "choice",
+  "thinking": 4247,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-289ab11d643d": {
+  "domain": "choice",
+  "thinking": 2246,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-2ab12631ad9d": {
+  "domain": "choice",
+  "thinking": 3912,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-2be9bf1e1a76": {
+  "domain": "choice",
+  "thinking": 12182,
+  "band": "8-32k",
+  "solved": 0.25,
+  "late": true
+ },
+ "choice-36679ff0de92": {
+  "domain": "choice",
+  "thinking": 1460,
+  "band": "<2k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-3743239b78b8": {
+  "domain": "choice",
+  "thinking": 4129,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-37d2cbaffe4b": {
+  "domain": "choice",
+  "thinking": 6556,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-3ce05c986107": {
+  "domain": "choice",
+  "thinking": 2724,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-43958d10e04e": {
+  "domain": "choice",
+  "thinking": 834,
+  "band": "<2k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-46f0094b4b20": {
+  "domain": "choice",
+  "thinking": 3100,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-471ff749d91a": {
+  "domain": "choice",
+  "thinking": 4104,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-475b0b48f877": {
+  "domain": "choice",
+  "thinking": 7062,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-4869aa81116a": {
+  "domain": "choice",
+  "thinking": 7921,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-48c3fa0c69fc": {
+  "domain": "choice",
+  "thinking": 13078,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "choice-4a0d63bee469": {
+  "domain": "choice",
+  "thinking": 4382,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-4a40bf296656": {
+  "domain": "choice",
+  "thinking": 4216,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-4a9015883b47": {
+  "domain": "choice",
+  "thinking": 2126,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-4cd2e2f29c4a": {
+  "domain": "choice",
+  "thinking": 1925,
+  "band": "<2k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-4da50f3cfdac": {
+  "domain": "choice",
+  "thinking": 9606,
+  "band": "8-32k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-50b77c883b7f": {
+  "domain": "choice",
+  "thinking": 5690,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-5133d1ffb520": {
+  "domain": "choice",
+  "thinking": 2693,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-559ed911c997": {
+  "domain": "choice",
+  "thinking": 897,
+  "band": "<2k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-5b4de3ab3def": {
+  "domain": "choice",
+  "thinking": 2913,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-5dafc69ebafc": {
+  "domain": "choice",
+  "thinking": 1962,
+  "band": "<2k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-5e797c414825": {
+  "domain": "choice",
+  "thinking": 1509,
+  "band": "<2k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-5f38a0f5bf4c": {
+  "domain": "choice",
+  "thinking": 2992,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-5f7e96485f79": {
+  "domain": "choice",
+  "thinking": 3666,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-67fc3e9c87b5": {
+  "domain": "choice",
+  "thinking": 5956,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-6896a1d84cee": {
+  "domain": "choice",
+  "thinking": 7589,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-695268747551": {
+  "domain": "choice",
+  "thinking": 3907,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-69f89c1943a9": {
+  "domain": "choice",
+  "thinking": 3046,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-6a46865e88ad": {
+  "domain": "choice",
+  "thinking": 2942,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-7038d17c6fd7": {
+  "domain": "choice",
+  "thinking": 4480,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-73101d8b93cf": {
+  "domain": "choice",
+  "thinking": 1889,
+  "band": "<2k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-73149dee663c": {
+  "domain": "choice",
+  "thinking": 5388,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-73f6c03dadd2": {
+  "domain": "choice",
+  "thinking": 5617,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-77b1139d9e01": {
+  "domain": "choice",
+  "thinking": 3071,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-7e7a6f1f8b06": {
+  "domain": "choice",
+  "thinking": 7160,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-7f1fc9baefd2": {
+  "domain": "choice",
+  "thinking": 8091,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": true
+ },
+ "choice-7f5bb6481aa4": {
+  "domain": "choice",
+  "thinking": 6559,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-7ffdcddbdde4": {
+  "domain": "choice",
+  "thinking": 5953,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-819432e09566": {
+  "domain": "choice",
+  "thinking": 3647,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-8463b17ac1aa": {
+  "domain": "choice",
+  "thinking": 1298,
+  "band": "<2k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-847256d7e81f": {
+  "domain": "choice",
+  "thinking": 3852,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-859442fe365c": {
+  "domain": "choice",
+  "thinking": 2137,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-8999e9cebeb1": {
+  "domain": "choice",
+  "thinking": 9084,
+  "band": "8-32k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-8aff2c741d22": {
+  "domain": "choice",
+  "thinking": 1669,
+  "band": "<2k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-8b3be0005301": {
+  "domain": "choice",
+  "thinking": 2598,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-8f3c3b85140a": {
+  "domain": "choice",
+  "thinking": 3930,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-8f67b1480b12": {
+  "domain": "choice",
+  "thinking": 5396,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-9153f6fffbfd": {
+  "domain": "choice",
+  "thinking": 4127,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-97d09116411d": {
+  "domain": "choice",
+  "thinking": 8082,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-980610b35e66": {
+  "domain": "choice",
+  "thinking": 3047,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-9e2141943503": {
+  "domain": "choice",
+  "thinking": 5359,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-a0e996fe89c3": {
+  "domain": "choice",
+  "thinking": 2534,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-a17b07f4a32a": {
+  "domain": "choice",
+  "thinking": 2322,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-a99065c7f8fc": {
+  "domain": "choice",
+  "thinking": 5788,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-aa471b3e28b6": {
+  "domain": "choice",
+  "thinking": 4056,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-aa6c9ae38dac": {
+  "domain": "choice",
+  "thinking": 2066,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-acdfe287509f": {
+  "domain": "choice",
+  "thinking": 2990,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-ae6188c45cef": {
+  "domain": "choice",
+  "thinking": 4943,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-b29421c24bcc": {
+  "domain": "choice",
+  "thinking": 2325,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-b3fa6e50fb89": {
+  "domain": "choice",
+  "thinking": 4897,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-b8eaecc9565d": {
+  "domain": "choice",
+  "thinking": 4761,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-b90a4608ab1b": {
+  "domain": "choice",
+  "thinking": 3747,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-bbf799a6d4b6": {
+  "domain": "choice",
+  "thinking": 6549,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-bc71cd11a0cc": {
+  "domain": "choice",
+  "thinking": 4980,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-c7f02f524740": {
+  "domain": "choice",
+  "thinking": 5445,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-c840d3f6a20c": {
+  "domain": "choice",
+  "thinking": 11228,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "choice-c98586d52d1e": {
+  "domain": "choice",
+  "thinking": 6342,
+  "band": "2-8k",
+  "solved": 0.0,
+  "late": false
+ },
+ "choice-cbdbe6405625": {
+  "domain": "choice",
+  "thinking": 4890,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-d00b03f3a49a": {
+  "domain": "choice",
+  "thinking": 6330,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-d322eea17ef4": {
+  "domain": "choice",
+  "thinking": 2487,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-d9a182f315dc": {
+  "domain": "choice",
+  "thinking": 17217,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "choice-da4e260869d2": {
+  "domain": "choice",
+  "thinking": 9210,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "choice-db44a94575a0": {
+  "domain": "choice",
+  "thinking": 2985,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-dd08b673d99b": {
+  "domain": "choice",
+  "thinking": 1478,
+  "band": "<2k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-df5fa58baec9": {
+  "domain": "choice",
+  "thinking": 7293,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-e0ecd94093c8": {
+  "domain": "choice",
+  "thinking": 4219,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-e10bc5c8db7c": {
+  "domain": "choice",
+  "thinking": 3515,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-e2c72b68a374": {
+  "domain": "choice",
+  "thinking": 4030,
+  "band": "2-8k",
+  "solved": 0.0,
+  "late": false
+ },
+ "choice-e390b27e3f03": {
+  "domain": "choice",
+  "thinking": 3294,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-eac3f03c1e5e": {
+  "domain": "choice",
+  "thinking": 6414,
+  "band": "2-8k",
+  "solved": 0.0,
+  "late": false
+ },
+ "choice-ef06a0bc9c01": {
+  "domain": "choice",
+  "thinking": 2890,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-ef1ec374bff9": {
+  "domain": "choice",
+  "thinking": 6118,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-f0be425ea5b6": {
+  "domain": "choice",
+  "thinking": 5185,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-f29415b28e64": {
+  "domain": "choice",
+  "thinking": 4944,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "choice-f4d5baaaeef4": {
+  "domain": "choice",
+  "thinking": 4192,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "choice-f7068490a406": {
+  "domain": "choice",
+  "thinking": 4564,
+  "band": "2-8k",
+  "solved": 0.25,
+  "late": false
+ },
+ "choice-f70b9d5dcfb6": {
+  "domain": "choice",
+  "thinking": 4805,
+  "band": "2-8k",
+  "solved": 0.0,
+  "late": false
+ },
+ "choice-fc697e309807": {
+  "domain": "choice",
+  "thinking": 4127,
+  "band": "2-8k",
+  "solved": 0.75,
+  "late": false
+ },
+ "choice-fee0ffda3896": {
+  "domain": "choice",
+  "thinking": 8516,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": false
+ },
+ "code-07691f569737": {
+  "domain": "code",
+  "thinking": 4580,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-08ff1def4c63": {
+  "domain": "code",
+  "thinking": 53092,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-0d01ad17b4e3": {
+  "domain": "code",
+  "thinking": 17606,
+  "band": "8-32k",
+  "solved": 0.5,
+  "late": true
+ },
+ "code-0dbf637d10b3": {
+  "domain": "code",
+  "thinking": 83509,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-1279667986a3": {
+  "domain": "code",
+  "thinking": 20910,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": true
+ },
+ "code-13baa06e4d96": {
+  "domain": "code",
+  "thinking": 18462,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "code-149f06e00f06": {
+  "domain": "code",
+  "thinking": 23616,
+  "band": "8-32k",
+  "solved": 0.5,
+  "late": true
+ },
+ "code-1dbd80f05361": {
+  "domain": "code",
+  "thinking": 85928,
+  "band": "32-100k",
+  "solved": 0.25,
+  "late": true
+ },
+ "code-26025ac2fa6f": {
+  "domain": "code",
+  "thinking": 6226,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-2d6a549317ca": {
+  "domain": "code",
+  "thinking": 57535,
+  "band": "32-100k",
+  "solved": 0.25,
+  "late": true
+ },
+ "code-322615f097e5": {
+  "domain": "code",
+  "thinking": 22424,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": true
+ },
+ "code-3431b0aa6651": {
+  "domain": "code",
+  "thinking": 69997,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-35b469820b7c": {
+  "domain": "code",
+  "thinking": 10956,
+  "band": "8-32k",
+  "solved": 0.5,
+  "late": true
+ },
+ "code-38514bc5a6e3": {
+  "domain": "code",
+  "thinking": 7611,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-3e94c8fd8b4a": {
+  "domain": "code",
+  "thinking": 31068,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "code-43a13c8fc1e0": {
+  "domain": "code",
+  "thinking": 6040,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-43cbeb1a7cf3": {
+  "domain": "code",
+  "thinking": 21999,
+  "band": "8-32k",
+  "solved": 0.5,
+  "late": true
+ },
+ "code-46b72e130e22": {
+  "domain": "code",
+  "thinking": 21259,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": true
+ },
+ "code-49e57f6f2dda": {
+  "domain": "code",
+  "thinking": 22589,
+  "band": "8-32k",
+  "solved": 0.25,
+  "late": true
+ },
+ "code-4e6247248f07": {
+  "domain": "code",
+  "thinking": 21755,
+  "band": "8-32k",
+  "solved": 0.25,
+  "late": true
+ },
+ "code-4fd3c4521ca4": {
+  "domain": "code",
+  "thinking": 16650,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": true
+ },
+ "code-50bc2e06baf1": {
+  "domain": "code",
+  "thinking": 44435,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-51bd78afadcf": {
+  "domain": "code",
+  "thinking": 12071,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "code-53fbf408f868": {
+  "domain": "code",
+  "thinking": 50814,
+  "band": "32-100k",
+  "solved": 0.5,
+  "late": true
+ },
+ "code-5768a48fda08": {
+  "domain": "code",
+  "thinking": 13431,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": true
+ },
+ "code-60cb2be341ab": {
+  "domain": "code",
+  "thinking": 4296,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-654eb6fd421d": {
+  "domain": "code",
+  "thinking": 6584,
+  "band": "2-8k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-66af896c0d25": {
+  "domain": "code",
+  "thinking": 26464,
+  "band": "8-32k",
+  "solved": 0.5,
+  "late": true
+ },
+ "code-6c6ff38bad12": {
+  "domain": "code",
+  "thinking": 21961,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "code-737d1b14fc84": {
+  "domain": "code",
+  "thinking": 100000,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-7964825a010f": {
+  "domain": "code",
+  "thinking": 10426,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "code-79b92ac109f7": {
+  "domain": "code",
+  "thinking": 7030,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-7ac64e7ec0b6": {
+  "domain": "code",
+  "thinking": 12932,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-86c2010f640d": {
+  "domain": "code",
+  "thinking": 53583,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-984fc576e279": {
+  "domain": "code",
+  "thinking": 6532,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-988d63c84d43": {
+  "domain": "code",
+  "thinking": 36791,
+  "band": "32-100k",
+  "solved": 0.25,
+  "late": true
+ },
+ "code-9a6102e91261": {
+  "domain": "code",
+  "thinking": 7370,
+  "band": "2-8k",
+  "solved": 0.5,
+  "late": false
+ },
+ "code-9bf43c0ebe7e": {
+  "domain": "code",
+  "thinking": 21982,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-a1fd0024366e": {
+  "domain": "code",
+  "thinking": 13046,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": true
+ },
+ "code-a6021c4b8428": {
+  "domain": "code",
+  "thinking": 41689,
+  "band": "32-100k",
+  "solved": 0.25,
+  "late": true
+ },
+ "code-ae1be87bff53": {
+  "domain": "code",
+  "thinking": 54857,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-ae43114bfea4": {
+  "domain": "code",
+  "thinking": 9070,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-b61faf416470": {
+  "domain": "code",
+  "thinking": 17469,
+  "band": "8-32k",
+  "solved": 0.5,
+  "late": false
+ },
+ "code-b846e1487142": {
+  "domain": "code",
+  "thinking": 17270,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-bcb570c7312f": {
+  "domain": "code",
+  "thinking": 14923,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-bf1c500f980a": {
+  "domain": "code",
+  "thinking": 11012,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": true
+ },
+ "code-c268cb8c1263": {
+  "domain": "code",
+  "thinking": 30246,
+  "band": "8-32k",
+  "solved": 0.25,
+  "late": true
+ },
+ "code-c7ca5321fe27": {
+  "domain": "code",
+  "thinking": 6836,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-cc97bfada044": {
+  "domain": "code",
+  "thinking": 60714,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-cf5094194326": {
+  "domain": "code",
+  "thinking": 3674,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-cfa6b05c8e2b": {
+  "domain": "code",
+  "thinking": 23596,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": true
+ },
+ "code-ddd2a1a02c11": {
+  "domain": "code",
+  "thinking": 27587,
+  "band": "8-32k",
+  "solved": 0.25,
+  "late": true
+ },
+ "code-e49ce5b26181": {
+  "domain": "code",
+  "thinking": 56077,
+  "band": "32-100k",
+  "solved": 0.5,
+  "late": true
+ },
+ "code-e68d4c32a762": {
+  "domain": "code",
+  "thinking": 47225,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "code-e6b61a511164": {
+  "domain": "code",
+  "thinking": 28604,
+  "band": "8-32k",
+  "solved": 0.25,
+  "late": true
+ },
+ "code-ea20ddeb9935": {
+  "domain": "code",
+  "thinking": 19454,
+  "band": "8-32k",
+  "solved": 0.25,
+  "late": true
+ },
+ "code-ea7f3ec0e83e": {
+  "domain": "code",
+  "thinking": 27085,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": true
+ },
+ "code-f1c8a5be6db3": {
+  "domain": "code",
+  "thinking": 36333,
+  "band": "32-100k",
+  "solved": 0.5,
+  "late": true
+ },
+ "code-fc3326b87b3f": {
+  "domain": "code",
+  "thinking": 4571,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "code-fd2be9f8935b": {
+  "domain": "code",
+  "thinking": 61576,
+  "band": "32-100k",
+  "solved": 0.75,
+  "late": true
+ },
+ "math-0002ae166210": {
+  "domain": "math",
+  "thinking": 11214,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-01a62f2124f4": {
+  "domain": "math",
+  "thinking": 5062,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-02efacd5beb2": {
+  "domain": "math",
+  "thinking": 36636,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-04f660d63f28": {
+  "domain": "math",
+  "thinking": 10400,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-05d4c539bb67": {
+  "domain": "math",
+  "thinking": 27021,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-06a0981cbd51": {
+  "domain": "math",
+  "thinking": 23864,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-070976375eca": {
+  "domain": "math",
+  "thinking": 2158,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-07cba88fa76a": {
+  "domain": "math",
+  "thinking": 19029,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-08b848de3270": {
+  "domain": "math",
+  "thinking": 9718,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-08e186f4cf54": {
+  "domain": "math",
+  "thinking": 15692,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-0962db4ecef3": {
+  "domain": "math",
+  "thinking": 16470,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-0b96ac1e68f9": {
+  "domain": "math",
+  "thinking": 77187,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-0f74cfa7c7fa": {
+  "domain": "math",
+  "thinking": 11038,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-1194df8fa25b": {
+  "domain": "math",
+  "thinking": 7561,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-14a676919b44": {
+  "domain": "math",
+  "thinking": 44881,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-15767e8803c8": {
+  "domain": "math",
+  "thinking": 31528,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-170c41981210": {
+  "domain": "math",
+  "thinking": 21719,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-17e5e499b465": {
+  "domain": "math",
+  "thinking": 18658,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-1a8a0afe9dad": {
+  "domain": "math",
+  "thinking": 2235,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-1e51ed7dfb16": {
+  "domain": "math",
+  "thinking": 27957,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-1f2b12b38c6a": {
+  "domain": "math",
+  "thinking": 58056,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-1fce160758a0": {
+  "domain": "math",
+  "thinking": 6358,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-20472fd3ccfb": {
+  "domain": "math",
+  "thinking": 100000,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-20eedbc6f2a4": {
+  "domain": "math",
+  "thinking": 39566,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-2144ce25288d": {
+  "domain": "math",
+  "thinking": 34142,
+  "band": "32-100k",
+  "solved": 0.75,
+  "late": true
+ },
+ "math-2372c555ecfd": {
+  "domain": "math",
+  "thinking": 47704,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-2469cd446893": {
+  "domain": "math",
+  "thinking": 25088,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-257faeb73451": {
+  "domain": "math",
+  "thinking": 9714,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-26658b032956": {
+  "domain": "math",
+  "thinking": 75821,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-2710c389bec5": {
+  "domain": "math",
+  "thinking": 13236,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-288ff548238d": {
+  "domain": "math",
+  "thinking": 25345,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-2928ba3786de": {
+  "domain": "math",
+  "thinking": 79103,
+  "band": "32-100k",
+  "solved": 0.25,
+  "late": true
+ },
+ "math-2a240da8657b": {
+  "domain": "math",
+  "thinking": 25777,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-2aafa8ed33a1": {
+  "domain": "math",
+  "thinking": 93692,
+  "band": "32-100k",
+  "solved": 0.25,
+  "late": true
+ },
+ "math-2c283dbdd91e": {
+  "domain": "math",
+  "thinking": 43771,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-2ddf1a27e3cc": {
+  "domain": "math",
+  "thinking": 8608,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-2f8140aca261": {
+  "domain": "math",
+  "thinking": 30322,
+  "band": "8-32k",
+  "solved": 0.5,
+  "late": false
+ },
+ "math-314be9a2640c": {
+  "domain": "math",
+  "thinking": 36966,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-31ce2ad60f86": {
+  "domain": "math",
+  "thinking": 25960,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-322f502269a0": {
+  "domain": "math",
+  "thinking": 66529,
+  "band": "32-100k",
+  "solved": 0.75,
+  "late": true
+ },
+ "math-32f64b22a7cf": {
+  "domain": "math",
+  "thinking": 8140,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-35f3810f7070": {
+  "domain": "math",
+  "thinking": 30088,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-366945f01bbc": {
+  "domain": "math",
+  "thinking": 71779,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-3706c8980ff0": {
+  "domain": "math",
+  "thinking": 21313,
+  "band": "8-32k",
+  "solved": 0.5,
+  "late": true
+ },
+ "math-37faba4d7077": {
+  "domain": "math",
+  "thinking": 51528,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-38ee59cf374e": {
+  "domain": "math",
+  "thinking": 32257,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-3ac195da3a2c": {
+  "domain": "math",
+  "thinking": 12735,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-3bba82dff787": {
+  "domain": "math",
+  "thinking": 22374,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-3cb6418537e0": {
+  "domain": "math",
+  "thinking": 36190,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-3d628bcdef57": {
+  "domain": "math",
+  "thinking": 47830,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-3f3d4332d23f": {
+  "domain": "math",
+  "thinking": 24860,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-41e6cb983094": {
+  "domain": "math",
+  "thinking": 9099,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-42503faee904": {
+  "domain": "math",
+  "thinking": 39311,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-428c12a9a8a9": {
+  "domain": "math",
+  "thinking": 46706,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-430f8e5c4c17": {
+  "domain": "math",
+  "thinking": 28318,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-44dc7f7086e4": {
+  "domain": "math",
+  "thinking": 20012,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-455f4b7a38bc": {
+  "domain": "math",
+  "thinking": 22600,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-4821984b4aa6": {
+  "domain": "math",
+  "thinking": 24141,
+  "band": "8-32k",
+  "solved": 0.25,
+  "late": true
+ },
+ "math-4c871e5c965b": {
+  "domain": "math",
+  "thinking": 21333,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-54ac5a380641": {
+  "domain": "math",
+  "thinking": 11182,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-5547050c1de7": {
+  "domain": "math",
+  "thinking": 24278,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-554bb964f1a5": {
+  "domain": "math",
+  "thinking": 24953,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-5612c8501e94": {
+  "domain": "math",
+  "thinking": 34624,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-5718bcac1b25": {
+  "domain": "math",
+  "thinking": 27670,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-57ff9bdc14b7": {
+  "domain": "math",
+  "thinking": 47027,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-58c56fb32f5a": {
+  "domain": "math",
+  "thinking": 81208,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-59cd3162b987": {
+  "domain": "math",
+  "thinking": 36930,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-5af85d607206": {
+  "domain": "math",
+  "thinking": 7454,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-5ee07e23ed0f": {
+  "domain": "math",
+  "thinking": 10895,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-5ef7499ab5e7": {
+  "domain": "math",
+  "thinking": 17419,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-5f4c059026c5": {
+  "domain": "math",
+  "thinking": 26346,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-5f581878ab44": {
+  "domain": "math",
+  "thinking": 12327,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-5f811a8d54e1": {
+  "domain": "math",
+  "thinking": 55731,
+  "band": "32-100k",
+  "solved": 0.5,
+  "late": true
+ },
+ "math-5fc700046990": {
+  "domain": "math",
+  "thinking": 5580,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-603121953053": {
+  "domain": "math",
+  "thinking": 8721,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-6138e20af900": {
+  "domain": "math",
+  "thinking": 30909,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-61da61e9b65b": {
+  "domain": "math",
+  "thinking": 12985,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-61f1d66df2f4": {
+  "domain": "math",
+  "thinking": 38106,
+  "band": "32-100k",
+  "solved": 0.5,
+  "late": true
+ },
+ "math-63003ab2cbf4": {
+  "domain": "math",
+  "thinking": 50241,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-636e4d641b9f": {
+  "domain": "math",
+  "thinking": 93004,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-648428c0a576": {
+  "domain": "math",
+  "thinking": 23134,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-64a9a5961cb6": {
+  "domain": "math",
+  "thinking": 4928,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-65426fd65e08": {
+  "domain": "math",
+  "thinking": 12634,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-674c37240f0a": {
+  "domain": "math",
+  "thinking": 12124,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-680c507c50f0": {
+  "domain": "math",
+  "thinking": 28882,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-6a58f64d0a63": {
+  "domain": "math",
+  "thinking": 16007,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-6b57a850f0bf": {
+  "domain": "math",
+  "thinking": 9439,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-6c9ef9ec7945": {
+  "domain": "math",
+  "thinking": 58793,
+  "band": "32-100k",
+  "solved": 0.5,
+  "late": true
+ },
+ "math-6ed519f2227e": {
+  "domain": "math",
+  "thinking": 51192,
+  "band": "32-100k",
+  "solved": 0.5,
+  "late": true
+ },
+ "math-6ffe4305cb04": {
+  "domain": "math",
+  "thinking": 14258,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-72de4bf73eff": {
+  "domain": "math",
+  "thinking": 18534,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-73acf52550c1": {
+  "domain": "math",
+  "thinking": 18832,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-73b459999de2": {
+  "domain": "math",
+  "thinking": 45871,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-751248d0cfec": {
+  "domain": "math",
+  "thinking": 83612,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-75e3810d8c34": {
+  "domain": "math",
+  "thinking": 76881,
+  "band": "32-100k",
+  "solved": 0.25,
+  "late": false
+ },
+ "math-76f6bff478fa": {
+  "domain": "math",
+  "thinking": 12503,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-798ebd3b3952": {
+  "domain": "math",
+  "thinking": 36030,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-79eb35d22567": {
+  "domain": "math",
+  "thinking": 16715,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-7a573a02aaea": {
+  "domain": "math",
+  "thinking": 48704,
+  "band": "32-100k",
+  "solved": 0.5,
+  "late": true
+ },
+ "math-7c139ae63757": {
+  "domain": "math",
+  "thinking": 14483,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-7c2b35b983a2": {
+  "domain": "math",
+  "thinking": 18886,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-7d3cdb0335d9": {
+  "domain": "math",
+  "thinking": 13619,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-7d73dbf00327": {
+  "domain": "math",
+  "thinking": 23552,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-7d8b8d3aff16": {
+  "domain": "math",
+  "thinking": 33148,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-7eb39b3e46b8": {
+  "domain": "math",
+  "thinking": 12483,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-80dee17748b6": {
+  "domain": "math",
+  "thinking": 12186,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-81edb7ee2c29": {
+  "domain": "math",
+  "thinking": 62854,
+  "band": "32-100k",
+  "solved": 0.5,
+  "late": true
+ },
+ "math-84fdb8e0e785": {
+  "domain": "math",
+  "thinking": 17328,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-8572cdbd3d0c": {
+  "domain": "math",
+  "thinking": 12016,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-869d81f1310b": {
+  "domain": "math",
+  "thinking": 47046,
+  "band": "32-100k",
+  "solved": 0.25,
+  "late": true
+ },
+ "math-8982e8eb61e4": {
+  "domain": "math",
+  "thinking": 23734,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-8c539e9c27db": {
+  "domain": "math",
+  "thinking": 6697,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-8cfca17afe8e": {
+  "domain": "math",
+  "thinking": 73310,
+  "band": "32-100k",
+  "solved": 0.75,
+  "late": true
+ },
+ "math-8de577057292": {
+  "domain": "math",
+  "thinking": 26967,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-8df158b07367": {
+  "domain": "math",
+  "thinking": 33113,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-8ff7e99c74dc": {
+  "domain": "math",
+  "thinking": 9032,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-90e32f8afc9e": {
+  "domain": "math",
+  "thinking": 29087,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-91b74ae097aa": {
+  "domain": "math",
+  "thinking": 27698,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": false
+ },
+ "math-92ce1245dfbe": {
+  "domain": "math",
+  "thinking": 18812,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-94e3b1f18d63": {
+  "domain": "math",
+  "thinking": 9664,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-9766ab0520d2": {
+  "domain": "math",
+  "thinking": 13254,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-98c51bb189b8": {
+  "domain": "math",
+  "thinking": 24932,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-9b007e268f68": {
+  "domain": "math",
+  "thinking": 54202,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-9e38e7f4d854": {
+  "domain": "math",
+  "thinking": 17079,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-9f155fc6d244": {
+  "domain": "math",
+  "thinking": 3866,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-9f3212da9dbe": {
+  "domain": "math",
+  "thinking": 36764,
+  "band": "32-100k",
+  "solved": 0.75,
+  "late": true
+ },
+ "math-9f8ef890c5f3": {
+  "domain": "math",
+  "thinking": 45654,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-a080a77f7168": {
+  "domain": "math",
+  "thinking": 45811,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-a2b6043e623b": {
+  "domain": "math",
+  "thinking": 12409,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-a2b65bf440dc": {
+  "domain": "math",
+  "thinking": 15882,
+  "band": "8-32k",
+  "solved": 0.5,
+  "late": true
+ },
+ "math-a388d57d4f05": {
+  "domain": "math",
+  "thinking": 14067,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-a40171883670": {
+  "domain": "math",
+  "thinking": 28268,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-a78f145a4758": {
+  "domain": "math",
+  "thinking": 39560,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-a7ac5a6e0156": {
+  "domain": "math",
+  "thinking": 18580,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-a85f24c08626": {
+  "domain": "math",
+  "thinking": 44864,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-aa6fbd0e7dac": {
+  "domain": "math",
+  "thinking": 21647,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-aa9d350819d6": {
+  "domain": "math",
+  "thinking": 32694,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-ab00e03fc78f": {
+  "domain": "math",
+  "thinking": 21068,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-ac8f6212396f": {
+  "domain": "math",
+  "thinking": 29279,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-ad0531be18c0": {
+  "domain": "math",
+  "thinking": 3830,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-ad0ea7a22f1c": {
+  "domain": "math",
+  "thinking": 26398,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": true
+ },
+ "math-addff03b40bc": {
+  "domain": "math",
+  "thinking": 21707,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-af141d82f0ce": {
+  "domain": "math",
+  "thinking": 13978,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-b222f4676b68": {
+  "domain": "math",
+  "thinking": 26767,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-b281644d6626": {
+  "domain": "math",
+  "thinking": 21685,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-b449eae9dee7": {
+  "domain": "math",
+  "thinking": 21992,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-b5177479bab4": {
+  "domain": "math",
+  "thinking": 55228,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-b75c07350c4e": {
+  "domain": "math",
+  "thinking": 7190,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-b810ab96272a": {
+  "domain": "math",
+  "thinking": 11586,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-b8f70edb265a": {
+  "domain": "math",
+  "thinking": 16536,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-b9acd1e73f4c": {
+  "domain": "math",
+  "thinking": 31045,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-bc7ac9a6ba8d": {
+  "domain": "math",
+  "thinking": 12350,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-bcfc5a9bae31": {
+  "domain": "math",
+  "thinking": 16903,
+  "band": "8-32k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-bdaf72c0c3b2": {
+  "domain": "math",
+  "thinking": 53994,
+  "band": "32-100k",
+  "solved": 0.5,
+  "late": false
+ },
+ "math-c074a8802960": {
+  "domain": "math",
+  "thinking": 30654,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": false
+ },
+ "math-c227450dce12": {
+  "domain": "math",
+  "thinking": 18753,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-c258f0f971b8": {
+  "domain": "math",
+  "thinking": 7923,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-c3a302591606": {
+  "domain": "math",
+  "thinking": 15414,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-c5c011c07f96": {
+  "domain": "math",
+  "thinking": 42110,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-c7268145f970": {
+  "domain": "math",
+  "thinking": 37478,
+  "band": "32-100k",
+  "solved": 0.0,
+  "late": false
+ },
+ "math-cb1ab0d89c53": {
+  "domain": "math",
+  "thinking": 32041,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-ccb775686eb8": {
+  "domain": "math",
+  "thinking": 15372,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-cda38766cf50": {
+  "domain": "math",
+  "thinking": 11306,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-d2619e98f60f": {
+  "domain": "math",
+  "thinking": 47179,
+  "band": "32-100k",
+  "solved": 0.75,
+  "late": true
+ },
+ "math-d2bc8031d6b7": {
+  "domain": "math",
+  "thinking": 29829,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": false
+ },
+ "math-d581b0866de3": {
+  "domain": "math",
+  "thinking": 15471,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-d5fa46feb820": {
+  "domain": "math",
+  "thinking": 24736,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-d66339f5a221": {
+  "domain": "math",
+  "thinking": 22448,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-d6f8eb2f97d7": {
+  "domain": "math",
+  "thinking": 53829,
+  "band": "32-100k",
+  "solved": 0.75,
+  "late": true
+ },
+ "math-d7b389b37261": {
+  "domain": "math",
+  "thinking": 49890,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-d9891f791872": {
+  "domain": "math",
+  "thinking": 32893,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-d9a7f06dfac4": {
+  "domain": "math",
+  "thinking": 6097,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-da61bf6a7868": {
+  "domain": "math",
+  "thinking": 4430,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-dac063caed42": {
+  "domain": "math",
+  "thinking": 27268,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-dac73edccd75": {
+  "domain": "math",
+  "thinking": 25011,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-db9b8274f4a3": {
+  "domain": "math",
+  "thinking": 5760,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-dcaac5950f6e": {
+  "domain": "math",
+  "thinking": 19610,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-dd0de4fc1901": {
+  "domain": "math",
+  "thinking": 13639,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-df04295647ce": {
+  "domain": "math",
+  "thinking": 15922,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-e57716e4d3f4": {
+  "domain": "math",
+  "thinking": 17922,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-e65c6406731b": {
+  "domain": "math",
+  "thinking": 14862,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-e725d5e3e42b": {
+  "domain": "math",
+  "thinking": 43166,
+  "band": "32-100k",
+  "solved": 0.25,
+  "late": true
+ },
+ "math-e738202dc873": {
+  "domain": "math",
+  "thinking": 25349,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-e84a7ba523f6": {
+  "domain": "math",
+  "thinking": 13105,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-ecaebde3d4a3": {
+  "domain": "math",
+  "thinking": 15111,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-edb1347b6738": {
+  "domain": "math",
+  "thinking": 57171,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-ee24771aa96b": {
+  "domain": "math",
+  "thinking": 29046,
+  "band": "8-32k",
+  "solved": 0.75,
+  "late": false
+ },
+ "math-efc09fb00e16": {
+  "domain": "math",
+  "thinking": 24936,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-f060d6e4f76d": {
+  "domain": "math",
+  "thinking": 10355,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-f273f9b2997f": {
+  "domain": "math",
+  "thinking": 23267,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-f287a1210e10": {
+  "domain": "math",
+  "thinking": 33525,
+  "band": "32-100k",
+  "solved": 0.75,
+  "late": true
+ },
+ "math-f579d3cc798b": {
+  "domain": "math",
+  "thinking": 7165,
+  "band": "2-8k",
+  "solved": 1.0,
+  "late": false
+ },
+ "math-f662f37c20bf": {
+  "domain": "math",
+  "thinking": 24504,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-f66ebc89db4a": {
+  "domain": "math",
+  "thinking": 14625,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-f7669c52b6fb": {
+  "domain": "math",
+  "thinking": 35196,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-f82da7386535": {
+  "domain": "math",
+  "thinking": 17718,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-f9e7be8a2719": {
+  "domain": "math",
+  "thinking": 27672,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-fb11ed978c9d": {
+  "domain": "math",
+  "thinking": 36528,
+  "band": "32-100k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-ff682491a417": {
+  "domain": "math",
+  "thinking": 14297,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ },
+ "math-ffdde8e8e23f": {
+  "domain": "math",
+  "thinking": 19910,
+  "band": "8-32k",
+  "solved": 1.0,
+  "late": true
+ }
+}
