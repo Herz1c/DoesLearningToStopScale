@@ -96,9 +96,9 @@ def draw():
     half = SIZES["easy"] // 2
     sizes = {**{d: SIZES[d] for d in ("math", "choice", "code")}, "gsm8k": half, "harp_easy": SIZES["easy"] - half}
     gsm = c.read_rows(FOLDER / "gsm8k.jsonl")
-    built = {"math": lt.math_rows(sources, sizes["math"] * 3 // 2, random.Random("again:math"), drop),
-             "code": lt.code_rows(sources, sizes["code"] * 3 // 2 + 5, random.Random("again:code"), drop, lists.reference_judge),
-             "choice": lt.choice_rows(sources, sizes["choice"] * 2 + 4, random.Random("again:choice"), drop, None),
+    built = {"math": lt.math_rows(sources, sizes["math"] * 3 // 2 + 12, random.Random("again:math"), drop),
+             "code": lt.code_rows(sources, sizes["code"] * 3 // 2 + 10, random.Random("again:code"), drop, lists.reference_judge),
+             "choice": lt.choice_rows(sources, sizes["choice"] * 3 + 20, random.Random("again:choice"), drop, None),
              "gsm8k": random.Random("again:gsm8k").sample(gsm, min(len(gsm), 4 * half)), "harp_easy": harp_easy(sources, drop)}
     rows = choose(built, drop, {r["id"] for p in mine for r in c.read_rows(p)}, sizes)
     random.Random("again:mix").shuffle(rows)
