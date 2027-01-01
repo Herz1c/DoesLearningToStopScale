@@ -26,7 +26,7 @@ make.hybrid(WORK / "tiny")
 from stopping import short_common as s  # noqa: E402
 from chains import short as chain  # noqa: E402
 from evaluation import chat  # noqa: E402
-from stopping import settle_common as c, short_bank, short_cap, short_generate, short_report, short_settle, short_train  # noqa: E402
+from stopping import settle_common as c, short_bank, short_cap, short_generate, short_penalty, short_report, short_settle, short_train  # noqa: E402
 
 TOK = c.tokenizer_of()
 OPEN, CLOSE = chat.think_ids(TOK)
@@ -209,6 +209,39 @@ def test_verdict():
     assert "much" in short_report.goes_on(make_row([25, 20, 30], [-2, -9, 5], 2), brief) and "limit" in short_report.goes_on(make_row([25, 20, 30], [-1, -4, 2], -1), brief)
     assert "brief" in short_report.goes_on(good, make_row([30, 25, 35], [0, -2, 2], 3)) and "few" in short_report.goes_on({**good, "long math": {**good["long math"], "questions": 0}}, brief)
     assert short_report.limit_at([(100, 0.2), (300, 0.6)], 200) == 0.4 and short_report.limit_at([(300, 0.6), (100, 0.2)], 900) == 0.6
+
+
+def test_penalty():
+    row = lambda saved, accuracy, math=None: {"long": {"questions": 99, "saved": saved, "accuracy": accuracy}, "long math": {"questions": 50, "saved": saved, "accuracy": math or accuracy}}  # noqa: E731
+    assert short_penalty.holds(row([10, 1, 20], [-3, -8, 2])) == "holds", "the limits themselves pass"
+    assert "little" in short_penalty.holds(row([9.9, 5, 15], [1, 0, 2])) and "little" in short_penalty.holds(row([12, -1, 20], [1, 0, 2]))
+    assert all("much" in short_penalty.holds(row([20, 15, 25], *x)) for x in (([-3.1, -5, 0],), ([-2, -8.1, 3],), ([0, -2, 2], [-3.1, -5, 0])))
+    assert "few" in short_penalty.holds({**row([20, 15, 25], [0, -1, 1]), "long math": None})
+    reply_ = lambda correct, knows, finished=True, closes=1: {"correct": correct, "knows": knows, "finished": finished, "closes": closes}  # noqa: E731
+    rows = [reply_(False, True), reply_(False, True, closes=2), reply_(False, True, False), reply_(False, False), reply_(True, True)]
+    seen = short_penalty.without_format({"c": rows, "m": rows}, {"c": {"domain": "choice"}, "m": {"domain": "math"}})
+    assert [r["correct"] for r in seen["c"]] == [True, False, False, False, True] and seen["m"] == rows and not rows[0]["correct"]
+
+
+def test_penalty_arms():
+    """Only the arms that went on; the penalty in every reply; the same questions as the first round, other seeds."""
+    c.write_rows(s.ROOT / "first.json", [{"goes_on": ["E", "B"]}])
+    chain.right_arms()
+    for went in ([], ["B"], ["A", "B"]):
+        c.write_rows(s.ROOT / "first.json", [{"goes_on": went}])
+        try:
+            chain.right_arms()
+        except SystemExit:
+            continue
+        raise AssertionError(went)
+    (s.ROOT / "first.json").unlink()
+    at = lambda job: {a: b for a, b in zip(job.command, job.command[1:]) if a.startswith("--")}  # noqa: E731
+    made = {j.name: at(j) for j in chain.jobs() if j.command[0].endswith("short_generate.py")}
+    mine = {n: x for n, x in made.items() if n.startswith("penalty.")}
+    assert set(mine) == {"penalty.base", "penalty.B", "penalty.E"} and {x["--sampling"] for x in mine.values()} == {"penalty"}
+    assert {x["--data"] for x in mine.values()} == {made["base"]["--data"]} and not {x["--purpose"] for x in mine.values()} & {x["--purpose"] for n, x in made.items() if n not in mine}
+    assert all(mine[f"penalty.{a}"]["--model"] == made[a]["--model"] for a in "BE") and "--model" not in mine["penalty.base"]
+    assert s.sampling("penalty", TOK) == {**s.sampling("plain", TOK), "presence_penalty": 1.5}
 
 
 def test_shape():

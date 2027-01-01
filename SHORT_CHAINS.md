@@ -104,3 +104,13 @@ Known when this was written: `measure.md`, the bank's counts, and the grades of 
 **2. From the next round on, format is counted apart from knowledge.** In multiple choice a finished reply is right if its last stated option is right. How often the closing line is exactly as asked for is reported beside it. The same count is used to choose training replies and questions. A second `</think>` still counts as wrong.
 
 **How to read this round.** The arms A to E learn from replies that kept the format, so they can gain many points in multiple choice without knowing more. The columns "all", "choice", "<2k" and "2-8k" of `first.md` are therefore to be read with the accuracy that ignores format, which is printed for all questions together. The rule for going on rests on the 192 long questions, 182 of them mathematics, and is hardly touched. Two arms are affected in their training: the "intermediate difficulty" of F and the "reliable" questions of D were counted with the format, so F may have learned from easy questions whose format wavered, and D left out some that the model knows. That is a fault of the design, and it stays in this round.
+
+## Added on 2027-01-01, before the run with the penalty
+
+Known when this was written: all of `first.md`. B and E go on.
+
+**How the run with the penalty is done.** It is the stage `penalty` of `chains/short.py`, in the folder that holds the first two stages: 2,400 replies of the base and 1,200 each of B and E, about 5 card hours. It writes `penalty.md`. The code of the finished jobs is not touched.
+
+**Which count its rule uses.** Point 2 above left open whether this run belongs to "the next round". It does: multiple choice is judged by the last stated option. The verdict by the strict count is printed beside it, and if the two differ, that is reported. As in the first round, the lower bound of -8 is that of all long questions; the interval for mathematics alone is printed.
+
+**What was seen already**, after the results: the measuring replies with the penalty (two a question, other seeds) held against the first round's base. On the 182 long mathematics questions the penalty alone saves 19% [15, 22] and goes with +3.6 points [+1.6, +5.6]. Against those replies B saves nothing more (-2% [-9, +3]) and is 2.6 points less often right [-4.9, -0.5]; E saves 7% [1, 13] and is 3.2 points less often right [-5.4, -1.2]. So the likeliest outcome is that an arm holds only if the two savings add up.

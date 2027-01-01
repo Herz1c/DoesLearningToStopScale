@@ -6,6 +6,10 @@
     SMOKE=1 python chains/short.py all --cards 0        # everything in small; both are needed before a real stage starts
     python chains/short.py measure --cards 0            # how long the base thinks -> runs/short/measure.md
     python chains/short.py first --cards 0,1            # the seven arms -> runs/short/first.md
+    python chains/short.py penalty --cards 0            # B and E with the presence penalty -> runs/short/penalty.md
+
+The third stage reads what the first two left: run it in the same folder, with their runs/short and checkpoints/short. It needs the tests and the
+smoke run again, because this file has changed; the finished jobs stay valid.
 
 Needs SOURCES (the question sources), SETTLE_RUN (runs/settle of the Settle study) and that study's data/, bench/ and bench_reference/.
 Work in a clone of its own: never in the folder the Settle study runs from.
@@ -16,6 +20,7 @@ work kept, results that were changed or made by another version of the code refu
 
 import argparse
 import collections
+import json
 import os
 from pathlib import Path
 import signal
@@ -25,10 +30,10 @@ import sys
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 from stopping import short_common as s  # noqa: E402
-from stopping import settle_common as c  # noqa: E402
+from stopping import settle_common as c, short_penalty  # noqa: E402
 from chains import settle as runner  # noqa: E402
 
-STAGES = ("measure", "first")
+STAGES = ("measure", "first", "penalty")
 ONLINE = ("prepare", "pools")
 
 
@@ -72,6 +77,10 @@ def jobs():
         replies("first", arm, f"train.{arm}", 0.7, f"first/{arm}.jsonl", "dev.jsonl", p["samples"], "test", "chosen", "first", *learn, "--model", s.CKPT / arm / "merged",
                 *(("--once",) if arm == "F" else ()))
     add("first", "compared", "cpu", "base.grades brief.grades cap " + " ".join(f"{a}.grades" for a in s.ARMS), 0.01, "short_report", "first")
+    replies("penalty", "penalty.base", "compared", 2.7, "penalty/base.jsonl", "dev.jsonl", p["base_samples"], "test", "penalty", "with_penalty", *learn)
+    for arm in short_penalty.ARMS:
+        replies("penalty", f"penalty.{arm}", "compared", 1.1, f"penalty/{arm}.jsonl", "dev.jsonl", p["samples"], "test", "penalty", "with_penalty", *learn, "--model", s.CKPT / arm / "merged")
+    add("penalty", "penalty.compared", "cpu", "penalty.base.grades " + " ".join(f"penalty.{a}.grades" for a in short_penalty.ARMS), 0.01, "short_penalty")
     return listed
 
 
@@ -89,6 +98,7 @@ def results(job):
     return {"short_pools": [r / "math500.jsonl", r / "avoid_aime.jsonl"] if job.command[1:] == ["prepare"] else [r / "pool" / f"{n}.jsonl" for n in ("against", "dev", "train")],
             "short_check": [r / "check.json"] if "compare" in job.command else [r / "check.gradient.json"] if "gradient" in job.command else [r / "check" / f"{n}.jsonl" for n in ("base", "merged")],
             "short_bank": [r / "bank" / "examples.jsonl", r / "bank.json"], "short_cap": [r / "first" / "cap.jsonl"],
+            "short_penalty": [r / "penalty.json", r / "penalty.md"],
             "short_report": [s.SETTINGS, r / "dev.tags.json", r / "measure.md"] if job.command[-1] == "measure" else [r / "first.json", r / "first.md"]}[script]
 
 
@@ -125,6 +135,16 @@ for name, value in {"jobs": jobs, "libraries": libraries, "STAGES": STAGES, "ONL
 runner.Runner.DRILL = {"base": lambda: len(c.read_rows(s.ROOT / "first" / "base.jsonl")) >= 3, "train.F": lambda: (s.CKPT / "F" / "state.pt").exists()}
 
 
+def right_arms():
+    """The stage "penalty" is for the arms that went on, and for no others."""
+    path = s.ROOT / "first.json"
+    if not path.exists():
+        raise SystemExit(f"{path} is missing: the stage \"first\" writes it")
+    went = json.loads(path.read_text())["goes_on"]
+    if sorted(went) != sorted(short_penalty.ARMS):
+        raise SystemExit(f"{path} lets {', '.join(went) or 'no arm'} go on, stopping/short_penalty.py is written for {', '.join(short_penalty.ARMS)}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("stage", choices=STAGES + ("plan", "prepare", "all"))
@@ -145,6 +165,8 @@ def main():
     runner.preflight()
     if not c.SMOKE and a.stage != "prepare":
         runner.tested()
+    if a.stage == "penalty" and not c.SMOKE:
+        right_arms()
     s.ROOT.mkdir(parents=True, exist_ok=True)
     import fcntl
     lock = (s.ROOT / ".lock").open("w")
@@ -171,7 +193,7 @@ def main():
         if a.stage == "all":
             runner.receipt("short_smoke.json")
     if a.stage != "prepare":
-        runner.show(*(("measure.md",) if a.stage == "measure" else ("bank.md", "first.md")))
+        runner.show(*{"measure": ("measure.md",), "penalty": ("penalty.md",), "all": ("bank.md", "first.md", "penalty.md")}.get(a.stage, ("bank.md", "first.md")))
 
 
 if __name__ == "__main__":
