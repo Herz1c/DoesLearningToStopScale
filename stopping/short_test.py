@@ -26,7 +26,7 @@ make.hybrid(WORK / "tiny")
 from stopping import short_common as s  # noqa: E402
 from chains import short as chain  # noqa: E402
 from evaluation import chat  # noqa: E402
-from stopping import settle_common as c, short_bank, short_cap, short_generate, short_penalty, short_report, short_settle, short_train  # noqa: E402
+from stopping import settle_common as c, short_again, short_bank, short_cap, short_generate, short_limit, short_penalty, short_report, short_settle, short_train  # noqa: E402
 
 TOK = c.tokenizer_of()
 OPEN, CLOSE = chat.think_ids(TOK)
@@ -242,6 +242,87 @@ def test_penalty_arms():
     assert {x["--data"] for x in mine.values()} == {made["base"]["--data"]} and not {x["--purpose"] for x in mine.values()} & {x["--purpose"] for n, x in made.items() if n not in mine}
     assert all(mine[f"penalty.{a}"]["--model"] == made[a]["--model"] for a in "BE") and "--model" not in mine["penalty.base"]
     assert s.sampling("penalty", TOK) == {**s.sampling("plain", TOK), "presence_penalty": 1.5}
+
+
+def test_lead():
+    """The fixed limits as a line between points: an arm on it has no lead, one above it has one, and the interval says how sure that is."""
+    rows = lambda tokens, right: {q: graded([tokens + 10 * (q % 3)] * 4, [1] * right + [0] * (4 - right)) for q in range(60)}  # noqa: E731
+    points, ids = [rows(1000, 1), rows(2000, 2), rows(3000, 4)], list(range(60))
+    assert short_limit.lead(rows(1500, 3), points, ids) == [37.5, 37.5, 37.5] and short_limit.lead(rows(2000, 2), points, ids)[0] == 0
+    assert short_limit.lead(rows(2500, 2), points, ids)[0] == -25 and short_limit.lead(rows(1000, 1), points[::-1], ids)[0] == 0 and short_limit.lead({}, points, []) is None
+    mixed = {q: graded([1500] * 4, [1] * 4 if q % 2 else [0] * 4) for q in ids}
+    low, high = short_limit.lead(mixed, points, ids)[1:]
+    assert low < 12.5 < high and high - low > 15
+    assert [short_limit.word(x) for x in ([1, 0.1, 2], [-1, -2, -0.1], [1, -0.1, 2], None)] == ["better", "worse", "undecided", "nothing to compare"]
+
+
+def test_limit_cut():
+    """A limit touches only the replies that think longer, and only those asked for."""
+    path = WORK / "cut" / "base.jsonl"
+    one, two = short_limit.LIMITS[:2]
+    c.write_rows(short_limit.limit_path(path), [{"id": "q", "sample": 2, "cap": one, "tokens": one + 9, "correct": False}])
+    row = lambda sample, **more: {"id": "q", "sample": sample, "tokens": one + 50, "thinking_tokens": one + 40, "knows": True, "correct": False, "finished": True, "closes": 1, **more}  # noqa: E731
+    table = short_limit.known({"q": [row(2), row(3), row(4, closes=2), row(5, finished=False)]})
+    assert [r["correct"] for r in table["q"]] == [True, True, False, False] and not any(r["right_format"] for r in table["q"])
+    cut = short_limit.cut(table, path)
+    assert [r["tokens"] for r in cut[one]["q"]] == [one + 9, one + 50, one + 50, one + 50] and cut[two]["q"] == table["q"] and not cut[one]["q"][0]["correct"]
+
+
+def test_again_rules():
+    row = lambda saved, accuracy, math=None, n=99: {"long": {"questions": n, "saved": saved, "accuracy": accuracy}, "long math": {"questions": n, "saved": saved, "accuracy": math or accuracy}}  # noqa: E731
+    good = row([25, 20, 30], [-1, -3, 1])
+    assert short_again.repeats([good] * 3, good) == "repeats"
+    assert "little" in short_again.repeats([good, good, row([9, 5, 13], [0, -1, 1])], good) and "little" in short_again.repeats([good, row([12, -1, 20], [0, -1, 1])], good)
+    for seeds, pooled in (([good, row([25, 20, 30], [-4.1, -7, -1])], good), ([good], row([25, 20, 30], [-2.1, -3, 0])), ([good], row([25, 20, 30], [-1, -4.1, 2])), ([good], row([25, 20, 30], [0, -1, 1], [-2.1, -4, 0]))):
+        assert "much" in short_again.repeats(seeds, pooled), pooled
+    assert "few" in short_again.repeats([good], row([25, 20, 30], [0, -1, 1], n=s.PLAN["min_long"] - 1)) and "few" in short_again.repeats([{**good, "long": None}], good)
+    assert short_again.carries({"saved": [10, 1, 20], "accuracy": [-3, -8, 1]}) == "holds" and short_again.carries({"saved": [9, 1, 20], "accuracy": [0, -1, 1]}) == "does not hold"
+    assert short_again.carries({"saved": [20, 1, 30], "accuracy": [-3.1, -5, 1]}) == "does not hold" and short_again.carries(None) == "nothing to compare"
+
+
+def test_again_questions():
+    """New questions: none of the first round, none twice, each group counted apart; programs are not among the long ones the rule rests on."""
+    from stopping import settle_lists as lists
+    from stopping.long_tasks import MATH_SUFFIX, user
+    text = lambda tag, k: " ".join(f"{tag}{k}w{n}" for n in range(12))  # noqa: E731
+    make_ = lambda tag, count, part: [{"prompt": user(text(tag, k) + MATH_SUFFIX), "answer": "42", "task": "math_boxed", "source": "x", "part": part} for k in range(count)]  # noqa: E731
+    used = {"prompt": user(text("m", 0) + " told anew")}
+    c.write_rows(WORK / "used.jsonl", [used])
+    drop = lists.overlap([WORK / "used.jsonl"])
+    built = {"math": make_("m", 9, "dm") + make_("m", 3, "dm"), "gsm8k": make_("m", 2, "gsm8k") + make_("g", 6, "gsm8k")}
+    rows = short_again.choose(built, drop, {c.question_id("math", make_("m", 2, "dm")[1]["prompt"])}, {"math": 7, "gsm8k": 5})
+    said = [lists.question_text(r).split("w")[0] for r in rows]
+    assert sorted(said[:7]) == [f"m{k}" for k in range(2, 9)] and len(said) == 12 == len(set(said)) and {x[0] for x in said[7:]} == {"g"} and {r["domain"] for r in rows} == {"math"}
+    try:
+        short_again.choose(built, drop, set(), {"math": 11, "gsm8k": 5})
+        raise AssertionError("too few questions were taken for enough")
+    except SystemExit:
+        pass
+    questions = {"a": {"domain": "math", "part": "dm_5"}, "b": {"domain": "math", "part": "gsm8k"}, "c": {"domain": "code", "part": "cf"}, "d": {"domain": "choice", "part": "medqa"}}
+    parts = short_again.parts_of(questions, {"a": "8-32k", "b": "<2k", "c": "32-100k", "d": "8-32k"})
+    assert parts["long"] == ["a", "d"] and parts["long math"] == ["a"] and parts["easy"] == parts["<2k"] == ["b"] and parts["programs"] == parts["long programs"] == ["c"] and parts["all but programs"] == ["a", "b", "d"]
+
+
+def test_again_jobs():
+    """Every seed has its own training and replies; the limit is applied to the replies that are compared, not to those that only give the length."""
+    at = lambda job: {a: b for a, b in zip(job.command, job.command[1:]) if a.startswith("--")}  # noqa: E731
+    made = {j.name: j for j in chain.jobs()}
+    models = [at(made[f"again.E{k}"])["--model"] for k in short_again.SEEDS]
+    assert models[0] == at(made["E"])["--model"] and len(set(models)) == len(models) and "--model" not in at(made["again.base"])
+    for k in short_again.SEEDS[1:]:
+        train = made[f"again.train{k}"]
+        assert at(train)["--arm"] == "E" and at(train)["--seed"] == str(k) and Path(at(made[f"again.E{k}"])["--model"]).parent == Path(at(train)["--out"]) != s.CKPT / "E" and train.name in made[f"again.E{k}"].needs
+    assert {at(j)["--sampling"] for n, j in made.items() if n.startswith("again.") and "--sampling" in at(j)} == {"penalty"}
+    assert int(at(made["again.limit"])["--first"]) == short_again.BAND and int(at(made["again.base"])["--samples"]) == short_again.BAND + short_again.JUDGED
+    assert all(chain.results(j) for n, j in made.items() if n.startswith(("again", "limit")))
+    c.write_rows(s.ROOT / "limit.json", [{"verdict": "undecided"}])
+    chain.allowed()
+    c.write_rows(s.ROOT / "limit.json", [{"verdict": "worse"}])
+    try:
+        chain.allowed()
+        raise AssertionError("repeated although it is worse than a limit")
+    except SystemExit:
+        (s.ROOT / "limit.json").unlink()
 
 
 def test_shape():

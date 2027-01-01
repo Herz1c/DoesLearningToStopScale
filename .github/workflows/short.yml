@@ -89,4 +89,9 @@ jobs:
           p.draw()
           count = lambda name: len(p.c.read_rows(p.s.ROOT / "pool" / f"{name}.jsonl"))
           assert (count("dev"), count("train")) == (360, 650), (count("dev"), count("train"))
+          from stopping import short_again as g
+          g.SIZES.update(math=200, choice=60, code=120, easy=150)
+          g.easy()
+          g.draw()
+          assert count("again") == 530, count("again")
           PY

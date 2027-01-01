@@ -49,8 +49,8 @@ def inputs(sources):
     pd.DataFrame([{"question": f"{words('dm' + band[:4].replace('_', ''), k)}: what is 40 plus 2?", "final_answer": "42", "difficulty": low}
                   for band, low, _ in MATH_BANDS for k in range(40)]).to_parquet(sources / "DeepMath-103K/data/train.parquet")
     with zipfile.ZipFile(sources / "HARP.jsonl.zip", "w") as archive:
-        archive.writestr("HARP.jsonl", "".join(json.dumps({"problem": f"{words('harp', k)}: what is 40 plus 2?", "answer": "42", "contest": "AMC_10", "year": 2001, "level": 4,
-                                                           "multiple_choice_only": False}) + "\n" for k in range(60)))
+        archive.writestr("HARP.jsonl", "".join(json.dumps({"problem": f"{words('harp' if k < 60 else 'easy', k)}: what is 40 plus 2?", "answer": "42", "contest": "AMC_10", "year": 2001, "level": 4 if k < 60 else 2,
+                                                           "multiple_choice_only": False}) + "\n" for k in range(80)))
     tests = lambda xs: {"input": [f"{x}\n" for x in xs], "output": [f"{x + 1}\n" for x in xs]}  # noqa: E731
     pd.DataFrame([{"source": 2, "cf_rating": low + 100, "is_description_translated": False, "input_file": "", "output_file": "", "name": f"{name}{k}",
                    "description": f"{words(name[3:7].replace('+', ''), k)}: print x plus one.", "solutions": {"solution": ["print(int(input()) + 1)\n"], "language": [3]},

@@ -7,9 +7,11 @@
     python chains/short.py measure --cards 0            # how long the base thinks -> runs/short/measure.md
     python chains/short.py first --cards 0,1            # the seven arms -> runs/short/first.md
     python chains/short.py penalty --cards 0            # B and E with the presence penalty -> runs/short/penalty.md
+    python chains/short.py limit --cards 0              # E against a fixed limit, both with the penalty -> runs/short/limit.md
+    python chains/short.py again --cards 0,1            # E on new questions, with two more seeds -> runs/short/again.md
 
-The third stage reads what the first two left: run it in the same folder, with their runs/short and checkpoints/short. It needs the tests and the
-smoke run again, because this file has changed; the finished jobs stay valid.
+The later stages read what the earlier ones left: run them in the same folder, with their runs/short and checkpoints/short. They need the tests and
+the smoke run again whenever this file has changed; the finished jobs stay valid. "again" fetches one small file of questions (GSM8K) from Hugging Face.
 
 Needs SOURCES (the question sources), SETTLE_RUN (runs/settle of the Settle study) and that study's data/, bench/ and bench_reference/.
 Work in a clone of its own: never in the folder the Settle study runs from.
@@ -30,11 +32,11 @@ import sys
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 from stopping import short_common as s  # noqa: E402
-from stopping import settle_common as c, short_penalty  # noqa: E402
+from stopping import settle_common as c, short_again, short_limit, short_penalty  # noqa: E402
 from chains import settle as runner  # noqa: E402
 
-STAGES = ("measure", "first", "penalty")
-ONLINE = ("prepare", "pools")
+STAGES = ("measure", "first", "penalty", "limit", "again")
+ONLINE = ("prepare", "pools", "again.easy")
 
 
 def jobs():
@@ -81,6 +83,23 @@ def jobs():
     for arm in short_penalty.ARMS:
         replies("penalty", f"penalty.{arm}", "compared", 1.1, f"penalty/{arm}.jsonl", "dev.jsonl", p["samples"], "test", "penalty", "with_penalty", *learn, "--model", s.CKPT / arm / "merged")
     add("penalty", "penalty.compared", "cpu", "penalty.base.grades " + " ".join(f"penalty.{a}.grades" for a in short_penalty.ARMS), 0.01, "short_penalty")
+
+    def limited(stage, name, needs, hours, data, out, start, samples, *more):
+        add(stage, name, "card", needs, hours, "short_limit", "answers", "--data", r / "pool" / data, "--replies", r / out, "--first", start, "--samples", samples, *more)
+    limited("limit", "limit.base", "penalty.compared", 1.0, "dev.jsonl", "penalty/base.jsonl", 0, p["base_samples"])
+    limited("limit", "limit.E", "penalty.compared", 0.4, "dev.jsonl", "penalty/E.jsonl", 0, p["samples"], "--model", s.CKPT / "E" / "merged")
+    add("limit", "limit.compared", "cpu", "limit.base limit.E", 0.01, "short_limit", "report")
+    again = short_again
+    add("again", "again.easy", "cpu", "prepare", 0.05, "short_again", "easy")
+    add("again", "again.pool", "judge", "pools again.easy", 0.7, "short_again", "draw")
+    replies("again", "again.base", "again.pool limit.compared", 5.3, "again/base.jsonl", "again.jsonl", again.BAND + again.JUDGED, "test", "penalty", "again")
+    for k in again.SEEDS:
+        if k:
+            add("again", f"again.train{k}", "card", "bank limit.compared", 0.6, "short_train", "--arm", "E", "--out", again.merged(k).parent, "--seed", k)
+        replies("again", f"again.E{k}", f"again.pool limit.compared {f'again.train{k}' if k else 'train.E'}", 1.3, f"again/E{k}.jsonl", "again.jsonl", again.SAMPLES, "test", "penalty", f"again.E{k}",
+                "--model", again.merged(k))
+    limited("again", "again.limit", "again.base", 0.9, "again.jsonl", "again/base.jsonl", again.BAND, again.JUDGED)
+    add("again", "again.compared", "cpu", "again.base.grades again.limit " + " ".join(f"again.E{k}.grades" for k in again.SEEDS), 0.01, "short_again", "report")
     return listed
 
 
@@ -91,6 +110,10 @@ def results(job):
         return [out]
     if script == "short_grade":
         return [Path(at["--replies"][:-len(".jsonl")] + ".grades.jsonl")]
+    if script == "short_limit":
+        return [short_limit.limit_path(at["--replies"])] if job.command[1] == "answers" else [r / "limit.json", r / "limit.md"]
+    if script == "short_again":
+        return {"easy": [r / "again" / "gsm8k.jsonl"], "draw": [r / "pool" / "again.jsonl", r / "pool" / "again.against.jsonl"], "report": [r / "again.json", r / "again.md"]}[job.command[1]]
     if script == "short_settle" and job.command[1] != "train":
         return {"pick": [r / "bank" / "settle" / "questions.jsonl", r / "form.json"], "read": [r / "bank" / "settle" / "reads.jsonl"], "label": [r / "bank" / "settle" / "labels.jsonl"]}[job.command[1]]
     if script in ("short_train", "short_settle"):
@@ -145,6 +168,15 @@ def right_arms():
         raise SystemExit(f"{path} lets {', '.join(went) or 'no arm'} go on, stopping/short_penalty.py is written for {', '.join(short_penalty.ARMS)}")
 
 
+def allowed():
+    """Registered: with E clearly behind a fixed limit there is no point in repeating it."""
+    path = s.ROOT / "limit.json"
+    if not path.exists():
+        raise SystemExit(f"{path} is missing: the stage \"limit\" writes it")
+    if json.loads(path.read_text())["verdict"] == "worse":
+        raise SystemExit(f"{path}: E is clearly worse than a fixed limit on long questions. As written down, it is not repeated")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("stage", choices=STAGES + ("plan", "prepare", "all"))
@@ -167,6 +199,8 @@ def main():
         runner.tested()
     if a.stage == "penalty" and not c.SMOKE:
         right_arms()
+    if a.stage == "again" and not c.SMOKE:
+        allowed()
     s.ROOT.mkdir(parents=True, exist_ok=True)
     import fcntl
     lock = (s.ROOT / ".lock").open("w")
@@ -193,7 +227,7 @@ def main():
         if a.stage == "all":
             runner.receipt("short_smoke.json")
     if a.stage != "prepare":
-        runner.show(*{"measure": ("measure.md",), "penalty": ("penalty.md",), "all": ("bank.md", "first.md", "penalty.md")}.get(a.stage, ("bank.md", "first.md")))
+        runner.show(*{"measure": ("measure.md",), "penalty": ("penalty.md",), "limit": ("limit.md",), "again": ("again.md",), "all": ("bank.md", "first.md", "penalty.md", "limit.md", "again.md")}.get(a.stage, ("bank.md", "first.md")))
 
 
 if __name__ == "__main__":

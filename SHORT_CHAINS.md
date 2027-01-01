@@ -114,3 +114,32 @@ Known when this was written: all of `first.md`. B and E go on.
 **Which count its rule uses.** Point 2 above left open whether this run belongs to "the next round". It does: multiple choice is judged by the last stated option. The verdict by the strict count is printed beside it, and if the two differ, that is reported. As in the first round, the lower bound of -8 is that of all long questions; the interval for mathematics alone is printed.
 
 **What was seen already**, after the results: the measuring replies with the penalty (two a question, other seeds) held against the first round's base. On the 182 long mathematics questions the penalty alone saves 19% [15, 22] and goes with +3.6 points [+1.6, +5.6]. Against those replies B saves nothing more (-2% [-9, +3]) and is 2.6 points less often right [-4.9, -0.5]; E saves 7% [1, 13] and is 3.2 points less often right [-5.4, -1.2]. So the likeliest outcome is that an arm holds only if the two savings add up.
+
+## Added on 2027-01-01, second part: the fixed limit, and arm E again
+
+Known when this was written: all of `first.md` and `penalty.md`. With the penalty E saves 26.1% [23.1; 29.1] on the 192 long questions, with -0.2 points [-2.0; +1.6]; B saves 13.6%. Nothing of what follows had been run. Only E goes on from here: the bar for B was the same, but E saves twice as much at the same accuracy.
+
+**Why.** Three things are open. (a) Without the penalty E had no lead over the base stopped after a fixed number of tokens (long mathematics: +0.1 points). With it that was not measured: the limits known so far cut replies without the penalty. A rough estimate from their accuracy gives E a lead of one to two points. (b) E was picked as the best of seven on these very questions, with one training seed. (c) Programs and easy questions were not tried, and only 11 questions needed less than 2,000 tokens.
+
+**Right** means from here on: the last stated answer, or the last program, is right, the reply ended, and its thinking was closed once. How often multiple choice keeps the format asked for is printed beside it.
+
+### Stage `limit`, about 1.4 card hours
+
+The replies of the base with the penalty (8 a question) and of E with it (4) on the 300 questions of the first round are cut after 8,192, 12,288, 16,384, 24,576 and 32,768 thinking tokens, closed, and made to answer. Between two limits the base's accuracy is taken as a straight line. The **lead** is E's accuracy minus the base's on that line at E's mean number of tokens, with a 95% bootstrap interval over questions. On the long questions E is *better* if the whole interval is above 0, *worse* if it is below, otherwise *undecided*. If it is worse, the next stage is not run. E under the same limits is printed too, but decides nothing. A forced answer gives no written solution, so the limits are charged about a thousand tokens less than a full reply; that is in their favour.
+
+### Stage `again`, about 12 card hours
+
+- **Questions:** 530 new ones, clear of everything before, both lists of the first round included: 200 mathematics and 60 multiple choice from the same sources, 120 programs, and 150 easy ones (75 from GSM8K's test set, 75 from the two lowest levels of HARP, which were left out until now). None of them was looked at.
+- **Models:** E with the training seeds 0 (the model of the first round), 1 and 2. The training replies stay the same, chosen with the format as in the first round: a seed changes the order of the questions and the start of the adapter, nothing else. That departs from point 2 of 2026-12-31, because this is a repetition.
+- **Replies:** all with the penalty, limit 100,000. The base answers 12 times: the first 4 only give a question its length band, the other 8 are compared. Each seed answers 4 times.
+- The limits of the stage before are applied to the base's 8 replies. Not to programs, where a forced answer is no fair try.
+
+Long questions are those of mathematics and multiple choice beyond 8,192 tokens; programs are counted apart. The rules:
+
+1. **E repeats** if, on long questions, every seed saves at least 10% with its whole interval above 0 and loses at most 4 points, and all seeds together lose at most 2 points, also in mathematics alone, with a lower bound above -4.
+2. **Against the limit:** better, worse or undecided, as above, all seeds together.
+3. **Programs** and **easy questions**, each by itself: *holds* if all seeds together save at least 10% with the whole interval above 0 and lose at most 3 points, with a lower bound not below -8.
+
+**On to a larger model** if E repeats and its lead on long questions is above 0. If E repeats without such a lead, the claim is only that it shortens without being told how long to think. Rule 3 decides what may be claimed about programs and easy questions, not whether E goes on. Fewer than 30 long questions: no verdict. Everything is reported, whatever comes out.
+
+**Expected:** E repeats with 22-30% saved on long questions. Against the limit it is undecided with a lead of one to two points. Easy questions hold clearly, 35-55% saved. Programs are the most doubtful: 10-25% saved, and a loss of 2-5 points would not surprise.
