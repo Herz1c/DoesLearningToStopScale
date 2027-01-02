@@ -257,7 +257,7 @@ Known when this was written: everything above. No reply to any of the new questi
 | W | the base |
 | W2 | W, under the same request; where W has no two right replies, the target of W stays |
 
-W and W2 both start from the base and have the same questions, updates, order and settings. So W2 against W is the second step alone. 240 updates of 8 questions, two of each kind, which is as many passes as E had; everything else as for E. No question of E's training is used again.
+W and W2 both start from the base and have the same questions, updates, order and settings. So W2 against W is the second step alone. 240 updates of 8 questions, two of each kind, so a question comes about four times, as in E; everything else as for E. No question of E's training is used again.
 
 **Test.** 320 questions: 6 replies of the base, of which 2 only give a question its length, and 4 of E, W and W2. Limit 100,000 tokens, with the penalty. Counted are thinking tokens. The mean over the four kinds counts every kind the same.
 
