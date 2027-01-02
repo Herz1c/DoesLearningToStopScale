@@ -202,3 +202,26 @@ That is: at most 5 percentage points less saved than theirs, with the whole inte
 - These sets show what to change, so they no longer prove that the change is good. A changed recipe is judged on new questions of our own first, and meets these sets once more at most on the 4B. Every look is reported.
 
 **Expected:** mathematics on their level, 20-28% saved with 1-2 points lost. Programs on their level, 18-28%. Instructions in doubt: 25-45% saved, and a loss of 1-4 points would not surprise, because E never saw such a task. Knowledge saves too little: 40-50%, at about the same accuracy. With 93 questions in mathematics and 175 programs, a loss of 2 points is within the noise.
+
+### Outcome of `public`, 2027-01-02
+
+Recomputed from the grades by a second script; every number of the table agrees. The tables are added to `results/short-chains/` with the run's other results.
+
+**On ThinkingCap's level in programs. Behind in mathematics, instructions and knowledge, each time because too little is saved.** So by the rule there is another round on the 4B before a larger model.
+
+| Three seeds of E against the base, both with the penalty | thinking saved | accuracy, points | ThinkingCap |
+| --- | ---: | ---: | ---: |
+| mathematics (93) | 17.9% [15.1; 20.7] | +2.2 [-0.8; +5.4] | 26.5% / -2.0 |
+| programs (175) | 21.8% [18.3; 25.3] | +3.3 [+0.4; +6.0] | 20.3% / +0.1 |
+| instructions (300) | 7.3% [1.0; 13.1] | +2.3 [-0.1; +4.9] | 46.4% / 0.0 |
+| knowledge (1,000) | 27.4% [25.2; 29.3] | +1.0 [-0.2; +2.2] | 57.3% / -0.9 |
+
+Against what was expected: only programs came out as written down. The saving was overestimated in the other three groups, and the run took 17.7 card hours instead of 8.
+
+**Found afterwards, in the grades. None of it was planned, so it suggests what to try and proves nothing.**
+
+- **The gain in accuracy is a gain in finishing.** In mathematics 5.5% of the base's replies and 1.8% of E's hit the limit of 100,000 tokens, in programs 13.4% and 6.4%. Of the finished replies, 78.9% and 78.2% are right in mathematics, 64.7% and 63.4% in programs. With a higher limit, such as ThinkingCap's 253,952, part of the gain could go away.
+- **Instructions are a matter of endless replies.** 12.7% of the base's replies and 12.6% of E's never end, and they hold 63% of the base's thinking. On the 206 prompts where neither ever hit the limit, E saves 19%.
+- **E never saw such questions.** A question could carry a training reply only if all 8 ordinary replies ended within 16,384 tokens. In the first round's test that holds for 27 of 133 questions of 8-32k and for none of 59 beyond.
+- **E saves about as much as its kind of training reply is shorter.** In the first round's test (without the penalty), the shortest right one of four brief replies is 50% shorter than the mean right reply at 2-8k, 37% at 8-32k and 22% beyond. E saved 45%, 32% and 17% there. Long questions trained in the same way would therefore not be enough by themselves: the replies to learn from have to get shorter too.
+- **The 4B thinks longer than the 27B.** Its base spends 42,000 tokens on a question of the mathematics sets, Qwen3.8-27B 18,000. On the questions where the 4B needs 16-32k, E saves 23%; beyond 64k, 11%.
