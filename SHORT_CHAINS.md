@@ -225,3 +225,55 @@ Against what was expected: only programs came out as written down. The saving wa
 - **E never saw such questions.** A question could carry a training reply only if all 8 ordinary replies ended within 16,384 tokens. In the first round's test that holds for 27 of 133 questions of 8-32k and for none of 59 beyond.
 - **E saves about as much as its kind of training reply is shorter.** In the first round's test (without the penalty), the shortest right one of four brief replies is 50% shorter than the mean right reply at 2-8k, 37% at 8-32k and 22% beyond. E saved 45%, 32% and 17% there. Long questions trained in the same way would therefore not be enough by themselves: the replies to learn from have to get shorter too.
 - **The 4B thinks longer than the 27B.** Its base spends 42,000 tokens on a question of the mathematics sets, Qwen3.8-27B 18,000. On the questions where the 4B needs 16-32k, E saves 23%; beyond 64k, 11%.
+
+## Added on 2027-01-02, second part: a wider round and a second step
+
+Known when this was written: everything above. No reply to any of the new questions has been seen.
+
+**Why.** E loses no accuracy but saves too little in mathematics, instructions and knowledge. Two causes were suggested by the grades, and this round tries both:
+
+1. **E never learned from long questions, nor from instructions, programs or general knowledge.** Now it does.
+2. **E saves about as much as its training replies are shorter, and on long questions those are not much shorter.** So there is a second step: the model that is already short writes the next training replies.
+
+### Stage `wide`, about 15 card hours
+
+**Questions, all new:** 130 of each kind for training and 80 of each kind for the test, clear of every earlier question of this project, of ThinkingCap's sets and of each other (the 15% rule).
+
+| Kind | From | Right means |
+| --- | --- | --- |
+| math | DeepMath, HARP, as before | the value is right |
+| programs | CodeContests (Codeforces up to 2021), as before | passes the tests |
+| instructions | tasks of Dolly with one or two of our own 14 rules that a program can check | follows every rule, in at least 20 words |
+| knowledge | SuperGPQA, easy and middle, 8 to 10 options, in turns by discipline | the right option, whatever the format |
+
+- None of the 14 rules is one of IFBench's. Nine are trained on, the test uses only the other five. A rule says nothing about whether the reply is good otherwise.
+- SuperGPQA is itself a benchmark. Using it here means that no model of this project can be measured on it any more.
+
+**Training replies.** 8 replies to every training question under the request for brevity, with the penalty, limit 49,152 tokens. The target is the shortest right one, if at least 2 are right. Whether the base's ordinary replies end is no longer asked: that rule had kept out every long question. One ordinary reply a question only shows how much shorter the targets are. Fewer than 40 targets in any kind: the round stops.
+
+| Arm | Who wrote the replies it learns from |
+| --- | --- |
+| E | as it is: seed 0 of the first round |
+| W | the base |
+| W2 | W, under the same request; where W has no two right replies, the target of W stays |
+
+W and W2 both start from the base and have the same questions, updates, order and settings. So W2 against W is the second step alone. 240 updates of 8 questions, two of each kind, which is as many passes as E had; everything else as for E. No question of E's training is used again.
+
+**Test.** 320 questions: 6 replies of the base, of which 2 only give a question its length, and 4 of E, W and W2. Limit 100,000 tokens, with the penalty. Counted are thinking tokens. The mean over the four kinds counts every kind the same.
+
+**The rule.** An arm holds if
+
+- its mean saving is at least 5 percentage points above E's, and it is shorter than E with the whole interval;
+- its mean accuracy is at most 2 points below the base's, with a lower bound not below -4, and in no kind more than 6 points below. (With 80 questions a kind is uncertain by 4 to 5 points, so this only catches a collapse. The public sets are stricter.)
+
+Of the arms that hold, the one that saves more goes on. If none holds, E stays the recipe, and there is no stage `meet`.
+
+### Stage `meet`, about 11 card hours
+
+Two more training seeds of that arm, with the same training replies, and all three seeds on ThinkingCap's six sets, with the questions, settings and rule of `public`. The base's and E's replies there are used again. This is the one further meeting with these sets that was allowed.
+
+**What follows.** The larger model gets the new arm if it loses too much in no group and saves more than E in at least three of the four. Otherwise it gets E. Either way the work on the 4B ends here, also if ThinkingCap's level is not reached everywhere: what is missing is then written down and taken along.
+
+**Expected.** On the new questions E saves 20-28% on average, W 30-36%, W2 38-46% with 1-3 points lost. W holds with about 65%, W2 with about 50%. On the public sets mathematics and programs should reach ThinkingCap's level; knowledge, at 52%, and instructions, at 41%, probably not. All four: about 15%. The hours could be half as many again, because the last round took twice what was written down: endless replies are slow.
+
+**What this cannot show.** One model, one set of training replies for each arm, and one seed in the choice between W and W2. W differs from E in its questions, in their length and in the penalty while its replies were written, all at once: if it is better, this does not say which of them did it.

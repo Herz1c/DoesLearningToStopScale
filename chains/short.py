@@ -10,10 +10,12 @@
     python chains/short.py limit --cards 0              # E against a fixed limit, both with the penalty -> runs/short/limit.md
     python chains/short.py again --cards 0,1            # E on new questions, with two more seeds -> runs/short/again.md
     python chains/short.py public --cards 0,1           # E on six public sets, those of ThinkingCap -> runs/short/public.md
+    python chains/short.py wide --cards 0,1             # four kinds of questions, a second step of shortening -> runs/short/wide.md
+    python chains/short.py meet --cards 0,1             # the better of its two arms, three seeds, on the public sets again -> runs/short/meet.md
 
 The later stages read what the earlier ones left: run them in the same folder, with their runs/short and checkpoints/short. They need the tests and
 the smoke run again whenever this file has changed; the finished jobs stay valid. "again" fetches one small file of questions (GSM8K) from Hugging Face,
-"public" the public sets, from there and from GitHub (about 150 MB); it also needs: pip install emoji syllapy langdetect nltk immutabledict absl-py
+"wide" two more (37 MB), "public" the public sets, from there and from GitHub (about 150 MB); it also needs: pip install emoji syllapy langdetect nltk immutabledict absl-py
 
 Needs SOURCES (the question sources), SETTLE_RUN (runs/settle of the Settle study) and that study's data/, bench/ and bench_reference/.
 Work in a clone of its own: never in the folder the Settle study runs from.
@@ -34,11 +36,11 @@ import sys
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 from stopping import short_common as s  # noqa: E402
-from stopping import settle_common as c, short_again, short_limit, short_penalty, short_public  # noqa: E402
+from stopping import settle_common as c, short_again, short_limit, short_penalty, short_public, short_wide  # noqa: E402
 from chains import settle as runner  # noqa: E402
 
-STAGES = ("measure", "first", "penalty", "limit", "again", "public")
-ONLINE = ("prepare", "pools", "again.easy", "public.questions")
+STAGES = ("measure", "first", "penalty", "limit", "again", "public", "wide", "meet")
+ONLINE = ("prepare", "pools", "again.easy", "public.questions", "wide.sources")
 
 
 def jobs():
@@ -111,6 +113,38 @@ def jobs():
                 "--cap", "test", "--sampling", "penalty", "--purpose", f"public.{model}", *(() if base else ("--model", again.merged(int(model[1:])))))
             add("public", f"{job}.grades", "judge", job, 0.2, "short_public", "grade", "--data", data, "--replies", out)
     add("public", "public.compared", "cpu", " ".join(f"public.{n}.{m}.grades" for m in short_public.MODELS for n in short_public.LISTS), 0.01, "short_public", "report")
+    wide = short_wide
+
+    def written(stage, name, needs, hours, data, out, samples, purpose, *more):
+        add(stage, name, "card", needs, hours, "short_wide", "replies", "--data", data, "--out", out, "--samples", samples, "--cap", "test", "--sampling", "penalty", "--purpose", purpose, *more)
+    train, test, second = (wide.POOL / f"wide.{n}.jsonl" for n in ("train", "test", "second"))
+
+    def graded(name, data, out):
+        add("wide", f"{name}.grades", "judge", name, 0.2, "short_wide", "grade", "--data", data, "--replies", out)
+    add("wide", "wide.sources", "cpu", "public.compared", 0.05, "short_wide", "sources")
+    add("wide", "wide.questions", "judge", "pools again.pool public.questions wide.sources", 1.0, "short_wide", "draw")
+    add("wide", "wide.check", "card", "wide.questions", 0.1, "short_wide", "check")
+    for name, needs, hours, data, samples, more in (("plain", "wide.check", 0.9, train, 1, ()), ("brief1", "wide.check", 4.3, train, wide.BRIEF, ("--short", "--concise")),
+                                                    ("brief2", "wide.train.W", 2.1, second, wide.BRIEF, ("--short", "--concise", "--model", wide.ARMS["W"]))):
+        written("wide", f"wide.{name}", needs, hours, data, wide.FOLDER / f"{name}.jsonl", samples, f"wide.{name}", *more)
+        graded(f"wide.{name}", data, wide.FOLDER / f"{name}.jsonl")
+        if name != "plain":
+            k = int(name[-1])
+            add("wide", f"wide.bank{k}", "cpu", f"wide.plain.grades wide.{name}.grades", 0.01, "short_wide", "bank", "--round", k)
+            add("wide", f"wide.train.{'W' if k == 1 else 'W2'}", "card", f"wide.bank{k}", 0.8, "short_wide", "train", "--round", k, "--seed", 0, "--out", wide.ARMS["W" if k == 1 else "W2"].parent)
+    for name, needs, hours in (("base", "wide.check", 2.4), ("E", "wide.check", 1.3), ("W", "wide.train.W", 1.1), ("W2", "wide.train.W2", 0.9)):
+        out = wide.FOLDER / f"test.{name}.jsonl"
+        written("wide", f"wide.test.{name}", needs, hours, test, out, wide.BAND + wide.JUDGED if name == "base" else wide.SAMPLES, "wide.test", *(() if name == "base" else ("--model", wide.ARMS[name])))
+        graded(f"wide.test.{name}", test, out)
+    add("wide", "wide.compared", "cpu", " ".join(f"wide.test.{n}.grades" for n in ("base", *wide.ARMS)), 0.01, "short_wide", "report")
+    for k in again.SEEDS:
+        if k:
+            add("meet", f"meet.train{k}", "card", "wide.compared", 0.8, "short_wide", "train", "--seed", k, "--out", s.CKPT / f"chosen_s{k}")
+        for name, (_, _, of_seed) in short_public.LISTS.items():
+            job, out = f"meet.{name}.{k}", wide.MEET / f"{name}.{k}.jsonl"
+            written("meet", job, f"wide.compared{f' meet.train{k}' if k else ''}", {"few": 0.9, "more": 2.0, "many": 0.15}[name], short_public.pool(name), out, of_seed, f"meet.{k}", "--chosen", k)
+            add("meet", f"{job}.grades", "judge", job, 0.2, "short_public", "grade", "--data", short_public.pool(name), "--replies", out)
+    add("meet", "meet.compared", "cpu", " ".join(f"meet.{n}.{k}.grades" for k in again.SEEDS for n in short_public.LISTS), 0.01, "short_wide", "meet")
     return listed
 
 
@@ -128,6 +162,12 @@ def results(job):
     if script == "short_public":
         return {"questions": [short_public.pool(n) for n in short_public.LISTS] + [short_public.BENCH / "lcb_tests.jsonl"], "report": [r / "public.json", r / "public.md"],
                 "grade": [Path(at["--replies"][:-len(".jsonl")] + ".grades.jsonl")] if "--replies" in at else []}[job.command[1]]
+    if script == "short_wide":
+        wide, k = short_wide, at.get("--round")
+        return {"sources": [wide.FOLDER / f"{n}.jsonl" for n in wide.SOURCES], "draw": [wide.POOL / f"wide.{n}.jsonl" for n in ("train", "test", "against")], "check": [wide.FOLDER / "check.json"], "replies": [out],
+                "grade": [Path(at["--replies"][:-len(".jsonl")] + ".grades.jsonl")] if "--replies" in at else [], "train": sorted((out / "merged").glob("*")) + [out / "done.json"] if out else [],
+                "bank": [wide.FOLDER / f"examples{k}.jsonl", r / f"wide.bank{k}.json", r / f"wide.bank{k}.md"] + ([wide.POOL / "wide.second.jsonl"] if k == "1" else []),
+                "report": [r / "wide.json", r / "wide.md"], "meet": [r / "meet.json", r / "meet.md"]}[job.command[1]]
     if script == "short_settle" and job.command[1] != "train":
         return {"pick": [r / "bank" / "settle" / "questions.jsonl", r / "form.json"], "read": [r / "bank" / "settle" / "reads.jsonl"], "label": [r / "bank" / "settle" / "labels.jsonl"]}[job.command[1]]
     if script in ("short_train", "short_settle"):
@@ -215,6 +255,10 @@ def main():
         right_arms()
     if a.stage == "again" and not c.SMOKE:
         allowed()
+    if a.stage == "meet" and not c.SMOKE:
+        if not (s.ROOT / "wide.json").exists():
+            raise SystemExit(f"{s.ROOT / 'wide.json'} is missing: the stage \"wide\" writes it")
+        short_wide.chosen(0)            # stops here when no arm may go on
     s.ROOT.mkdir(parents=True, exist_ok=True)
     import fcntl
     lock = (s.ROOT / ".lock").open("w")
@@ -241,8 +285,8 @@ def main():
         if a.stage == "all":
             runner.receipt("short_smoke.json")
     if a.stage != "prepare":
-        runner.show(*{"measure": ("measure.md",), "penalty": ("penalty.md",), "limit": ("limit.md",), "again": ("again.md",), "public": ("public.md",),
-                        "all": ("bank.md", "first.md", "penalty.md", "limit.md", "again.md", "public.md")}.get(a.stage, ("bank.md", "first.md")))
+        runner.show(*{"measure": ("measure.md",), "penalty": ("penalty.md",), "limit": ("limit.md",), "again": ("again.md",), "public": ("public.md",), "wide": ("wide.bank1.md", "wide.bank2.md", "wide.md"), "meet": ("meet.md",),
+                        "all": ("bank.md", "first.md", "penalty.md", "limit.md", "again.md", "public.md", "wide.bank1.md", "wide.bank2.md", "wide.md", "meet.md")}.get(a.stage, ("bank.md", "first.md")))
 
 
 if __name__ == "__main__":

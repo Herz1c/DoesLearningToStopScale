@@ -26,7 +26,7 @@ make.hybrid(WORK / "tiny")
 from stopping import short_common as s  # noqa: E402
 from chains import short as chain  # noqa: E402
 from evaluation import chat  # noqa: E402
-from stopping import settle_common as c, short_again, short_bank, short_cap, short_generate, short_limit, short_penalty, short_public, short_report, short_settle, short_train  # noqa: E402
+from stopping import settle_common as c, short_again, short_bank, short_cap, short_generate, short_limit, short_penalty, short_public, short_report, short_settle, short_train, short_wide  # noqa: E402
 
 TOK = c.tokenizer_of()
 OPEN, CLOSE = chat.think_ids(TOK)
@@ -390,6 +390,115 @@ def test_public_jobs():
             graded = made[f"public.{name}.{m}.grades"]
             assert at(graded)["--replies"] == j["--out"] and at(graded)["--data"] == j["--data"] and str(chain.results(graded)[0]) == j["--out"][:-6] + ".grades.jsonl"
     assert all(chain.results(j) for n, j in made.items() if n.startswith("public")) and "public.questions" in chain.runner.ONLINE
+
+
+def test_wide_instructions():
+    """Every rule on a reply that follows it and on one that nearly does."""
+    w, count = short_wide, lambda n: " ".join(["word"] * n)  # noqa: E731
+    line = lambda n: count(n) + "."  # noqa: E731
+    said = {"no_digits": ({}, "There are two of them.", "There are 2 of them."), "table": ({}, "| a | b |\n| --- | --- |\n| c | d |", "a, b"), "end_question": ({}, "It is so. Do you agree?", "Do you? It is so."),
+            "lines": ({"n": 2, "m": 3}, "one two three\n\nfour five - six.", "one two three\nfour five"), "labelled": ({"n": 2}, "First: a thing\n**Second:** another", "First: a thing\nanother"),
+            "counted": ({"n": 2}, f"{line(5)} (5)\n\n{line(7)} **(7)**", f"{line(5)} (5)\n\n{line(7)} (8)"), "longest_word": ({"n": 7}, "A well-known letters it's", "Alphabet"),
+            "longest_sentence": ({"n": 4}, "One two three four. Five! (Six seven?)", "One two three four five. Six. Seven."), "different_starts": ({}, "One is. Two is! Three is? **Four** is.", "One is. Two is. Three is. one was."),
+            "total_line": ({}, "It is. It was! Was it?\n\n**Sentences: 3**", "It is. It was! Was it?\nSentences: 4"), "same_paragraphs": ({"n": 2}, "It is. So.\n\nIt was. Then.", "It is. So.\n\nIt was."),
+            "alternate": ({}, "one is\nTWO IS 2\nthree\nFOUR", "one is\nTwo is\nthree\nFOUR"), "letter_start": ({"n": "b"}, "A cab, *not* above.", "A cab (but not) here."),
+            "one_comma": ({}, "Yes, it is. No, it was! So, then?", "Yes, it is. No it was. So, then.")}
+    assert set(said) == set(w.TEXT) == {k for many in w.TAUGHT + w.HELD for k in many} and not {k for x in w.TAUGHT for k in x} & {k for x in w.HELD for k in x}
+    for kind, (numbers, right, wrong) in said.items():
+        assert (w.follows_one({"kind": kind, **numbers}, right), w.follows_one({"kind": kind, **numbers}, wrong)) == (True, False), kind
+        assert w.follows_one({"kind": kind, **{k: 3 for k in w.NUMBERS.get(kind, {}) if kind != "letter_start"}, **({"n": "b"} if kind == "letter_start" else {})}, "") in (True, False)
+    assert not w.follows([{"kind": "no_digits"}], "Yes.") and w.follows([{"kind": "no_digits"}], count(20))
+    import random
+    rows = w.instructed([f"Task {k}" for k in range(60)], w.TAUGHT, 50, random.Random(0))
+    assert len(rows) == 50 and not any("{" in r["prompt"][0]["content"] for r in rows) and all(r["prompt"][0]["content"].startswith(r["told"] + "\n\n") for r in rows)
+    made = w.verdicts([({"task": "options", "answer": "J"}, "Final answer: J"), ({"task": "options", "answer": "J"}, "Final answer: I"), ({"task": "math_boxed", "answer": "0.5"}, "\\boxed{1/2}"),
+                       ({"task": "instruction", "answer": [{"kind": "no_digits"}, {"kind": "table"}]}, count(20)), ({"task": "code_io"}, "none")])
+    assert made == [(True, None), (False, None), (True, None), (False, "missed table"), (False, "no program")], made
+
+
+def test_wide_questions():
+    """What all questions of a kind share is no overlap; nothing used before, told twice or on both lists."""
+    import random
+    w, tell = short_wide, lambda k: " ".join(f"q{k}w{n}" for n in range(12))  # noqa: E731
+    sizes, (w.TEST, w.TRAIN) = (w.TEST, w.TRAIN), (4, 6)
+    try:
+        tasks = [tell(k) for k in range(30)]
+        built = {"test": w.instructed([*tasks[:8], tasks[0] + " again"], [("total_line", "letter_start")], 9, random.Random(0)), "train": w.instructed(tasks[6:], w.TAUGHT, 20, random.Random(1))}
+        found, seen = w.split("instructions", built, lambda text: text == tasks[1], set(), [{"prompt": tasks[2]}])
+        told = {k: [r["prompt"][0]["content"].split("\n\n")[0] for r in rows] for k, rows in found.items()}
+        assert len(told["test"]) == 4 and len(told["train"]) == 6 and not set(told["test"]) & set(told["train"]) and not {tasks[1], tasks[2]} & set(told["test"] + told["train"])
+        assert all(r["kind"] == "instructions" and r["domain"] == "choice" and r["answer"] and "told" not in r for rows in found.values() for r in rows) and len(seen) == 11
+    finally:
+        w.TEST, w.TRAIN = sizes
+    rows = [{"question": tell(f"{d[:3]}{k}"), "options": ["x"] * 10, "answer_letter": "J", "discipline": d} for d in w.SHARES for k in range(9)]
+    made = w.knowledge(rows, 38, random.Random(0))
+    assert len(made) == 38 and sum(r["part"] == "Science" for r in made) == 8 and "J. x" in made[0]["prompt"][0]["content"] and len({r["told"] for r in made}) == 38
+    assert len(w.knowledge(rows, 999, random.Random(0))) == 9 * len(w.SHARES)
+
+
+def test_wide_target():
+    """The shortest right reply, and only if it is not the only right one."""
+    w, before = short_wide, short_wide.NEED
+    answer = lambda tokens, right, closes=1, done=True: ({"tokens": tokens, "sample": tokens, "token_ids": [tokens]}, {"knows": right, "finished": done, "closes": closes})  # noqa: E731
+    try:
+        w.NEED = 2
+        assert w.target([answer(5, False), answer(9, True), answer(7, True), answer(6, True, 2), answer(4, True, 1, False)]) == [7]
+        assert w.target([answer(5, False), answer(9, True), answer(6, True, 2)]) is None
+    finally:
+        w.NEED = before
+    rows = [{"id": f"{k}{n}", "kind": k} for k in w.KINDS for n in range(5)]
+    plan = w.schedule(rows, 0)
+    assert len(plan) == w.UPDATES and all([q[:-1] for q in u["target"]] == [k for k in w.KINDS for _ in range(w.EACH)] and not u["keep"] for u in plan)
+    assert plan == w.schedule(rows, 0) != w.schedule(rows, 1)
+
+
+def test_wide_rule():
+    w = short_wide
+    row = lambda saved, accuracy=(0, -2, 2), low=1: {"saved": [saved, low, 90], "accuracy": list(accuracy)}  # noqa: E731
+    fine = [row(1)] * 4
+    assert w.holds(row(25), row(20), row(9), fine) == "holds" and w.holds(row(24), row(20), row(9), fine) == "not clearly shorter than E" == w.holds(row(40), row(20), row(9, low=-1), fine)
+    for bad in (w.holds(row(40, (-2.1, -3, 0)), row(20), row(9), fine), w.holds(row(40, (-1, -4.1, 1)), row(20), row(9), fine), w.holds(row(40), row(20), row(9), [*fine[:3], row(50, (-6.1, -11, 1))])):
+        assert bad == "loses too much"
+    mean = {"W": row(30), "W2": row(40)}
+    assert w.choose({"W": "holds", "W2": "holds"}, mean) == "W2" and w.choose({"W": "holds", "W2": "loses too much"}, mean) == "W" and w.choose({"W": "x", "W2": "x"}, mean) is None
+    level, old = dict.fromkeys("abcd", "saves too little"), dict.fromkeys("abcd", 20)
+    assert w.onward(level, {**old, "a": 21, "b": 21, "c": 21}, old) == "the new arm" and w.onward(level, {**old, "a": 21, "b": 21}, old) == "E" == w.onward({**level, "a": "loses too much"}, dict.fromkeys("abcd", 50), old)
+    rows = lambda tokens, right: [{"tokens": tokens, "correct": right}]  # noqa: E731
+    found = w.even({"a": rows(50, True), "b": rows(900, False)}, {"a": rows(100, False), "b": rows(1000, False)}, [["a"], ["b"]])
+    assert found == {"saved": [30.0, 30.0, 30.0], "accuracy": [50.0, 50.0, 50.0]}, found
+
+
+def test_wide_jobs():
+    """W2's replies are W's own, with the same request and limit as the base's; the test meets every model alike; the last stage takes the chosen arm."""
+    import json
+    at, w = lambda job: {a: b for a, b in zip(job.command, job.command[1:] + [""]) if a.startswith("--")}, short_wide  # noqa: E731
+    made = {j.name: j for j in chain.jobs()}
+    one, two = (at(made[f"wide.brief{k}"]) for k in (1, 2))
+    assert all({"--short", "--concise"} <= set(x) and x["--sampling"] == "penalty" for x in (one, two)) and "--model" not in one and two["--model"] == str(w.ARMS["W"]) and one["--samples"] == two["--samples"]
+    assert "--short" not in at(made["wide.plain"]) and w.ARMS["E"] == short_again.merged(0) and not any("--concise" in at(made[f"wide.test.{n}"]) for n in ("base", *w.ARMS))
+    tests = [at(made[f"wide.test.{n}"]) for n in ("base", *w.ARMS)]
+    assert len({(x["--data"], x["--cap"], x["--sampling"], x["--purpose"]) for x in tests}) == 1 and [x.get("--model") for x in tests] == [None, *map(str, w.ARMS.values())]
+    assert all(chain.results(j) for n, j in made.items() if n.startswith(("wide", "meet")) and "train" not in n) and "wide.sources" in chain.runner.ONLINE
+    for name, (_, _, of_seed) in short_public.LISTS.items():
+        for k in short_again.SEEDS:
+            x = at(made[f"meet.{name}.{k}"])
+            assert (x["--chosen"], x["--samples"], x["--data"]) == (str(k), str(of_seed), str(short_public.pool(name))) and at(made[f"meet.{name}.{k}.grades"])["--replies"] == x["--out"]
+    calls, limit, before = [], s.PLAN["cap_test"], (short_generate.main, sys.argv)
+    short_generate.main = lambda: calls.append((sys.argv[1:], s.PLAN["cap_test"]))
+    s.ROOT.mkdir(parents=True, exist_ok=True)
+    try:
+        for arm in ("W", None):
+            (s.ROOT / "wide.json").write_text(json.dumps({"goes_on": arm}))
+            try:
+                w.replies(["--data", "x", "--chosen", "0"])
+                w.replies(["--chosen", "1", "--samples", "2"])
+                w.replies(["--short", "--concise"])
+            except SystemExit as why:
+                assert arm is None and "no arm" in str(why)
+    finally:
+        (short_generate.main, sys.argv), s.PLAN["cap_test"] = before, limit
+        (s.ROOT / "wide.json").unlink()
+    assert calls == [(["--data", "x", "--model", str(w.ARMS["W"])], limit), (["--samples", "2", "--model", str(s.CKPT / "chosen_s1" / "merged")], limit), (["--concise"], w.LIMIT)], calls
 
 
 def test_shape():

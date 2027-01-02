@@ -98,4 +98,9 @@ jobs:
           t.c.SMOKE = False
           t.questions()
           assert [count(f"public.{n}") for n in ("few", "more", "many")] == [93, 475, 1000]
+          from stopping import short_wide as w
+          w.TRAIN, w.TEST = 130, 80
+          w.sources()
+          w.draw()
+          assert (count("wide.train"), count("wide.test")) == (520, 320), (count("wide.train"), count("wide.test"))
           PY
